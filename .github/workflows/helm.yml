@@ -1,0 +1,38 @@
+# Автопроверка мини-игры «Штурман» (helm.html): ошибки, плавность, проходимость лабиринта.
+# Быстрая (несколько минут). «Штурман» выкладывается на тестовый сайт только после зелёной проверки.
+name: Проверка Штурмана
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, helm-check]
+    paths: ['helm.html', 'img/helm-*', 'snd/helm-*', 'tests/helm.mjs']
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  helm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chrome, webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm i --no-save playwright@1.48.2
+      - name: Браузер
+        run: |
+          if [ "${{ matrix.engine }}" = "chrome" ]; then npx playwright install --with-deps chrome; else npx playwright install --with-deps ${{ matrix.engine }}; fi
+      - name: Штурман
+        run: |
+          python3 -m http.server 8080 >/dev/null 2>&1 &
+          sleep 2
+          node tests/helm.mjs ${{ matrix.engine }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: helm-${{ matrix.engine }}
+          path: out/${{ matrix.engine }}

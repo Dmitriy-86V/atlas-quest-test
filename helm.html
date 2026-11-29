@@ -29,8 +29,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 .card button{margin-top:10px;font:inherit;font-weight:700;font-size:17px;padding:8px 22px;border-radius:12px;border:2px solid var(--rim);background:#e9c98f;color:var(--ink)}
 #map{position:fixed;right:max(10px,env(safe-area-inset-right));top:36px;width:130px;height:164px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.45);z-index:5}
 @media (max-height:420px){#map{width:104px;height:131px}}
-#call{position:fixed;left:50%;top:40px;transform:translateX(-50%);background:rgba(30,20,10,.62);color:#fff3d6;border-radius:10px;padding:4px 12px;font-size:15px;z-index:6;pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
-#call b{color:#ffd27a}
+#fps{position:fixed;left:8px;bottom:4px;font:12px monospace;color:#fff;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:4px;z-index:9;display:none}
 #snd{pointer-events:auto;cursor:pointer;margin-right:6px}
 #toast{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%) scale(.9);font-weight:700;font-size:28px;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7);opacity:0;transition:opacity .25s,transform .25s;z-index:6;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -50,7 +49,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 <canvas id="map" width="260" height="328"></canvas>
 <div class="btn" id="bl">◀</div><div class="btn" id="br">▶</div>
 <div id="tip"><img src="img/banks-face.jpg" alt=""><span id="tipt"></span></div>
-<div id="toast"></div><div id="call"></div>
+<div id="toast"></div><div id="fps"></div>
 <div id="ov"><div class="card"><h2>Штурман: проход через риф</h2>
 <p>Июнь 1770 года. «Индевор» идёт внутри Большого Барьерного рифа к устью реки, где можно починить корабль.</p>
 <p>Крути штурвал кнопками ◀ ▶, стрелками на клавиатуре или пальцем прямо по колесу — корабль может развернуться в любую сторону. В каждой гряде рифов есть два-три прохода, ищи их на карте в углу. Цель — красный флажок у устья реки.</p>
@@ -70,6 +69,8 @@ addEventListener('resize',fit);fit();
 /* --- параметры мира (метры) --- */
 const F=900, HOR=310, CAMH=6, SPEED=8.5, LEN=1000, BOW=24, STERN=-6, SHIP_HALF=4.5, GOALX=-40;
 let st=null, last=0, running=false;
+/* автоматическое качество: 2 — полное, 1 — проще, 0 — самое простое. Меняется само по времени кадра */
+const Q={lv:2,gl:[414,552,828],spr:[45,75,110],refl:[0,0,1],shade:[0,1,1],splash:[0,0,1],ema:16,t0:0,bad:0,good:0};
 function rnd(a,b){return a+Math.random()*(b-a)}
 
 /* ===================== ВОДА (WebGL) ===================== */
@@ -149,14 +150,14 @@ if(gl){
     const vid=document.createElement('video');vid.src=vid.canPlayType('video/mp4; codecs="avc1.42E01E"')?'img/helm-water.mp4':'img/helm-water.webm';vid.muted=true;vid.loop=true;vid.playsInline=true;vid.setAttribute('playsinline','');vid.preload='auto';
     vid.play().catch(()=>{});addEventListener('pointerdown',()=>vid.play().catch(()=>{}),{once:true});
     let vReady=false,vLast=-1;
-    WATVID=()=>{if(vid.readyState<2||vid.paused)return;const t=vid.currentTime;if(t===vLast)return;vLast=t;
+    let vT=0;WATVID=()=>{if(vid.readyState<2||vid.paused)return;const now=performance.now();if(now-vT<66)return;const t=vid.currentTime;if(t===vLast)return;vLast=t;vT=now;
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,wt);
       try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,vid);
-        if(!vReady){gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);vReady=true;}
-        gl.generateMipmap(gl.TEXTURE_2D);window._vidOK=(window._vidOK||0)+1;}catch(e){window._vidErr=String(e);}
+        if(!vReady){gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);vReady=true;}
+window._vidOK=(window._vidOK||0)+1;}catch(e){window._vidErr=String(e);}
       gl.activeTexture(gl.TEXTURE0);};
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    GLP={U,draw(T,h,px,pz,hor){if(WATVID)WATVID();gl.viewport(0,0,828,552);gl.uniform1f(U.T,T);gl.uniform1f(U.H,h);gl.uniform1f(U.HOR,hor);gl.uniform1f(U.CAMH,CAMH);gl.uniform1f(U.F,F);gl.uniform2f(U.P,px,pz);gl.uniform1i(U.SKY,0);gl.uniform1i(U.WAT,1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}};
+    GLP={U,draw(T,h,px,pz,hor){if(WATVID)WATVID();const c=gl.canvas,rw=Q.gl[Q.lv];if(c.width!==rw){c.width=rw;c.height=Math.round(rw*2/3);}gl.viewport(0,0,c.width,c.height);gl.uniform1f(U.T,T);gl.uniform1f(U.H,h);gl.uniform1f(U.HOR,hor);gl.uniform1f(U.CAMH,CAMH);gl.uniform1f(U.F,F);gl.uniform2f(U.P,px,pz);gl.uniform1i(U.SKY,0);gl.uniform1i(U.WAT,1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}};
   }catch(e){console.warn('WebGL water off',e);GLP=null;}
 }
 if(!GLP){$('gl').style.display='none';$('sea').style.display='block';}
@@ -214,26 +215,27 @@ const TYPES=['reef-long2','reef-heads','reef-long','cay','reef-heads','cay-mangr
 function mkObs(type,x,z,size){const S=SPR[type],w=size;
   return {type,x,z,w,cw:w*.86,d:w*.86*.72,seed:Math.random()*1000,sc:type==='shoal'?1:w/S.w,flip:Math.random()<.5};}
 function reset(){
-  const obs=[]; const STEP=62;
+  const obs=[]; const STEP=70;
   for(let gz=-300;gz<=LEN+20;gz+=STEP)for(let gx=-520;gx<=560;gx+=STEP){
     const x=gx+rnd(-10,10), z=gz+rnd(-10,10); if(z>LEN-10&&Math.abs(x-GOALX)<160)continue;
     const room=chanClear(x,z); if(room<12)continue;
-    let size=Math.min(rnd(82,118),room*2/.86*.98); if(size<28)continue;
+    let size=Math.min(rnd(92,130),room*2/.86*.98); if(size<30)continue;
     let type=TYPES[Math.floor(Math.random()*TYPES.length)];
     if(size<45&&type!=='shoal')type='reef-heads';
     obs.push(mkObs(type,x,z,size));
   }
   // второй проход: каждая точка вне фарватеров должна быть закрыта рифом — без дыр в стенках
-  for(let gz=-280;gz<=LEN+10;gz+=16)for(let gx=-500;gx<=540;gx+=16){
-    const x=gx+rnd(-3,3), z=gz+rnd(-3,3); if(z>LEN-10&&Math.abs(x-GOALX)<160)continue;
+  for(let gz=-280;gz<=LEN+10;gz+=14)for(let gx=-500;gx<=540;gx+=14){
+    const x=gx+rnd(-2,2), z=gz+rnd(-2,2); if(z>LEN-10&&Math.abs(x-GOALX)<160)continue;
     const room=chanClear(x,z); if(room<7||room>55)continue; // закрываем только стенки у фарватеров, глубь рифа не нужна
     let cov=false;for(const o of obs){if(Math.abs(o.x-x)>o.cw/2+2||Math.abs(o.z-z)>o.d/2+2)continue;if(inShape(o,x,z)){cov=true;break;}}
     if(cov)continue;
-    const size=Math.max(18,Math.min(rnd(40,60),room*2/.86*.98));
+    const size=Math.max(26,Math.min(rnd(48,70),room*2/.86*.98));
     obs.push(mkObs(Math.random()<.7?'reef-heads':Math.random()<.5?'shoal':'cay',x,z,size));
   }
   const grid=new Map();for(const o of obs){const k=Math.floor(o.x/100)+','+Math.floor(o.z/100);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o);}
   st={t:0,pz:0,px:0,h:0,w:0,hp:3,inv:0,obs,grid,drag:null,done:false,shake:0,seen:{},fog:new Uint8Array(60*80)};
+  fogReset();st.cand=[];st.candT=-1;
   $('hp').textContent='❤❤❤'; tip('Впереди лабиринт рифов. Ищи проход — карта дорисовывается по ходу. Красный флажок — устье реки.',6500);
 }
 /* быстрый поиск рифов рядом с точкой (сетка 100 м) */
@@ -273,14 +275,15 @@ function drawSprite(o,sx,sy,k,z,t){
   const A=S.anim, fr=A?Math.floor((t*A.fps+o.seed*7))%A.N:0, fx=A?(fr%A.cols)*A.fw:0, fy=A?Math.floor(fr/A.cols)*A.fh:0, fw=A?A.fw:S.soft.width, fh=A?A.fh:S.soft.height;
   const im=S.soft, aw=S.w*o.sc*k, H=aw*fh/fw*(S.anim?.7:1), top=sy-H*S.wl, haze=Math.min(1,Math.max(0,(z-90)/450)), fl=o.flip?-1:1;
   // тень на воде (солнце слева)
-  ctx.fillStyle=`rgba(8,45,60,${.16*(1-haze)})`;ctx.beginPath();ctx.ellipse(sx+aw*.07,sy+H*.05,aw*.42,Math.max(2,H*.1),0,0,TAU);ctx.fill();
+  if(Q.shade[Q.lv]){ctx.fillStyle=`rgba(8,45,60,${.16*(1-haze)})`;ctx.beginPath();ctx.ellipse(sx+aw*.07,sy+H*.05,aw*.42,Math.max(2,H*.1),0,0,TAU);ctx.fill();}
   // отражение
-  if(z<260){ctx.save();ctx.globalAlpha*=.18*(1-haze*.7);ctx.translate(sx,sy);ctx.scale(fl,-.4);ctx.drawImage(im,fx,fy,fw,fh*S.wl,-aw/2,-H*S.wl,aw,H*S.wl);ctx.restore();}
+  if(Q.refl[Q.lv]&&z<260){ctx.save();ctx.globalAlpha*=.18*(1-haze*.7);ctx.translate(sx,sy);ctx.scale(fl,-.4);ctx.drawImage(im,fx,fy,fw,fh*S.wl,-aw/2,-H*S.wl,aw,H*S.wl);ctx.restore();}
   // сам предмет с дымкой по расстоянию
   ctx.save();ctx.globalAlpha*=nearA;ctx.translate(sx,0);ctx.scale(fl,1);
-  ctx.drawImage(haze>.45?S.haze:im,fx,fy,fw,fh,-aw/2,top,aw,H); // одна отрисовка: вдали — копия в дымкеctx.restore();
+  ctx.drawImage(haze>.45?S.haze:im,fx,fy,fw,fh,-aw/2,top,aw,H); // одна отрисовка: вдали — копия в дымке
+  ctx.restore();
   // плеск по краю
-  if(z<300)for(let i=0;i<6;i++){const ph=t*2.1+o.seed+i*1.9, xx=sx+(i/5-.5)*aw*.75+Math.sin(ph)*aw*.02;
+  if(Q.splash[Q.lv]&&z<300)for(let i=0;i<6;i++){const ph=t*2.1+o.seed+i*1.9, xx=sx+(i/5-.5)*aw*.75+Math.sin(ph)*aw*.02;
     ctx.fillStyle=`rgba(255,255,255,${(.18+.2*Math.sin(ph*1.3))*(1-haze)})`;ctx.beginPath();ctx.ellipse(xx,sy+H*.015,aw*.05,Math.max(1,H*.018),0,0,TAU);ctx.fill();}
 }
 /* --- дальние декорации: стоят «по сторонам света» как круговая панорама (не прыгают при развороте) --- */
@@ -318,6 +321,8 @@ function drawGoal(bob){
 }
 /* --- мини-карта в духе карт XVIII века --- */
 const mc=$('map').getContext('2d');
+const FOG=(()=>{const c=document.createElement('canvas');c.width=60;c.height=80;return {c,x:c.getContext('2d')};})();
+function fogReset(){FOG.x.clearRect(0,0,60,80);FOG.x.fillStyle='rgba(150,120,75,.55)';FOG.x.fillRect(0,0,60,80);}
 const hatch=(()=>{const c=document.createElement('canvas');c.width=c.height=6;const x=c.getContext('2d');x.strokeStyle='rgba(90,55,30,.7)';x.lineWidth=1;x.beginPath();x.moveTo(0,6);x.lineTo(6,0);x.stroke();return mc.createPattern(c,'repeat');})();
 function shape(o){ // неровный контур из «семени» — одинаков на карте и при столкновении
   if(o.pts)return o.pts; const p=[],N=14;
@@ -343,8 +348,7 @@ function drawMap(){
   }
   // цель
   // неразведанные места закрыты: карта дорисовывается по ходу плавания
-  mc.fillStyle='rgba(150,120,75,.55)';
-  for(let j=0;j<80;j++)for(let i=0;i<60;i++){if(st.fog[j*60+i])continue;const wx=-450+i*15,wz=-300+j*15,x0=X(wx),y0=Y(wz+15);if(x0>W||x0+15*sc<0||y0>H||y0+15*sc<0)continue;mc.fillRect(x0,y0,15*sc+.6,15*sc+.6);}
+  mc.imageSmoothingEnabled=false;mc.drawImage(FOG.c,X(-450),Y(-300+80*15),60*15*sc,80*15*sc);mc.imageSmoothingEnabled=true;
   // берег у устья
   {const zs=SHORE-90; if(Y(zs)>-20){mc.fillStyle='#c9ad78';mc.strokeStyle='#6b4a2a';mc.lineWidth=1.5;
     for(const side of [-1,1]){mc.beginPath();const x0=GOALX+side*22;mc.moveTo(X(x0),Y(zs+400));
@@ -377,7 +381,12 @@ function shipHits(o){ // точки корпуса: нос, середина, к
   return false;}
 
 /* --- цикл --- */
-function loop(ts){const dt=Math.min(.05,(ts-(last||ts))/1000);last=ts;if(running&&st&&!st.done)step(dt);render(ts/1000);requestAnimationFrame(loop);}
+const FPS=/[?&]fps/.test(location.search);if(FPS)$('fps').style.display='block';let fpsN=0,fpsT=0;
+function loop(ts){const raw=ts-(last||ts),dt=Math.min(.05,raw/1000);last=ts;
+  if(raw>0&&raw<1000){Q.ema=Q.ema*.95+raw*.05;
+    if(running){ if(Q.ema>21){Q.bad+=raw;Q.good=0;if(Q.bad>1500&&Q.lv>0){Q.lv--;Q.bad=0;}} else if(Q.ema<14){Q.good+=raw;Q.bad=0;if(Q.good>6000&&Q.lv<2){Q.lv++;Q.good=0;}} else {Q.bad=Math.max(0,Q.bad-raw);} }}
+  if(FPS){fpsN++;if(ts-fpsT>500){$('fps').textContent=Math.round(fpsN*1000/(ts-fpsT))+' к/с · кадр '+Q.ema.toFixed(1)+' мс · качество '+Q.lv;fpsN=0;fpsT=ts;}}
+  if(running&&st&&!st.done)step(dt);render(ts/1000);requestAnimationFrame(loop);}
 function step(dt){
   st.t+=dt;
   const inp=keys.r-keys.l;
@@ -387,20 +396,19 @@ function step(dt){
   // граница района: дальше — внешний риф и открытый океан, туда не пускаем
   if(st.px<-500||st.px>540||st.pz<-280){st.px=Math.max(-500,Math.min(540,st.px));st.pz=Math.max(-280,st.pz);if(st.t%3<dt)tip('Дальше внешний риф и открытый океан — нам к реке!',2500);}
   if(st.inv>0)st.inv-=dt; if(st.shake>0)st.shake-=dt;
-  crewStep(dt);
   for(const o of near(st.px,st.pz,140)){
     if(Math.abs(o.x-st.px)>o.w/2+BOW+6||Math.abs(o.z-st.pz)>o.w/2+BOW+6)continue;
     if(shipHits(o)){ if(st.inv<=0){o.hit=1;hit(o);} else { const a=Math.atan2(st.px-o.x,st.pz-o.z);st.px+=Math.sin(a)*1.5;st.pz+=Math.cos(a)*1.5; } }
   }
   // разведка: всё в радиусе видимости с марса попадает на карту
   const SEE=150;for(const o of near(st.px,st.pz,SEE+70))if(!o.rev&&Math.hypot(o.x-st.px,o.z-st.pz)<SEE+o.w/2)o.rev=1;
-  {const ci=Math.floor((st.px+450)/15),cj=Math.floor((st.pz+300)/15),R=10;for(let i=ci-R;i<=ci+R;i++)for(let j=cj-R;j<=cj+R;j++){if(i<0||j<0||i>=60||j>=80)continue;if((i-ci)**2+(j-cj)**2<=R*R)st.fog[j*60+i]=1;}}
+  {const ci=Math.floor((st.px+450)/15),cj=Math.floor((st.pz+300)/15),R=10;for(let i=ci-R;i<=ci+R;i++)for(let j=cj-R;j<=cj+R;j++){if(i<0||j<0||i>=60||j>=80)continue;if((i-ci)**2+(j-cj)**2<=R*R&&!st.fog[j*60+i]){st.fog[j*60+i]=1;FOG.x.clearRect(i,79-j,1,1);}}}
   for(const c of CHECK){if(!st.seen[c.t+c.x]&&Math.hypot(c.x-st.px,c.z-st.pz)<c.r){st.seen[c.t+c.x]=1;toast(c.t,c.bad?'#ffd0c8':'#bff5c8');}}
   $('bar').firstChild.style.width=Math.min(100,Math.max(0,st.pz/GZ*100))+'%';
   if(Math.hypot(GOALX-st.px,GZ-st.pz)<45)finish(true);
 }
 function hit(o){
-  sfx('helm-hit',1);say('bosun','Пробоина! Все к помпам!',4);
+  sfx('helm-hit',1);
   st.hp--;st.inv=1.6;st.shake=.6;
   // корабль отталкивает назад от препятствия
   const a=Math.atan2(st.px-o.x,st.pz-o.z);st.px+=Math.sin(a)*6;st.pz+=Math.cos(a)*6;
@@ -419,7 +427,7 @@ function finish(ok){
 }
 /* ===================== ЗВУК ===================== */
 let AC=null,MASTER=null,BUF={},SURF=null,SURFPAN=null,muted=false;
-const LOOPS={'helm-amb-sea':.55,'helm-amb-ship':.38,'helm-amb-wind':.28};
+const LOOPS={'helm-amb-sea':.6,'helm-amb-ship':.38};
 function audioStart(){
   if(AC){AC.resume();return;}
   try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return;}
@@ -431,7 +439,7 @@ function audioStart(){
   load('helm-hit').catch(()=>{});
 }
 function sfx(n,vol){if(!AC||!BUF[n])return;const s=AC.createBufferSource();s.buffer=BUF[n];const g=AC.createGain();g.gain.value=vol||1;s.connect(g).connect(MASTER);s.start();}
-$('snd').onclick=e=>{e.stopPropagation();muted=!muted;$('snd').textContent=muted?'🔇':'🔊';if(MASTER)MASTER.gain.value=muted?0:1;if(muted&&window.speechSynthesis)speechSynthesis.cancel();};
+$('snd').onclick=e=>{e.stopPropagation();muted=!muted;$('snd').textContent=muted?'🔇':'🔊';if(MASTER)MASTER.gain.value=muted?0:1;};
 /* прибой: громче и с той стороны, где рифы ближе */
 function surfUpdate(){
   if(!SURF||!st)return;let I=0,P=0;
@@ -441,49 +449,11 @@ function surfUpdate(){
   const g=Math.min(.95,I*.55);SURF.gain.setTargetAtTime(muted?0:g,AC.currentTime,.3);
   if(SURFPAN&&I>0)SURFPAN.pan.setTargetAtTime(Math.max(-.9,Math.min(.9,P/I)),AC.currentTime,.3);
 }
-/* голоса команды: синтез речи браузера + подпись на экране */
-let VOICES=[];function pickVoices(){const v=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(x=>/^ru/i.test(x.lang));VOICES=v;}
-if(window.speechSynthesis){pickVoices();speechSynthesis.onvoiceschanged=pickVoices;}
-const CREW={lead:{name:'Лотовый',pitch:.75,rate:.95,v:0},look:{name:'С мачты',pitch:1.2,rate:1.05,v:1},bosun:{name:'Боцман',pitch:.9,rate:1.1,v:0}};
-let callT,speakPri=0,speakEnd=0;
-function say(who,text,pri){
-  const now=performance.now();if(now<speakEnd&&pri<speakPri)return; // не перебиваем более важное
-  const c=CREW[who];$('call').innerHTML='<b>'+c.name+':</b> '+text;$('call').style.opacity=1;clearTimeout(callT);callT=setTimeout(()=>$('call').style.opacity=0,2600);
-  speakPri=pri;speakEnd=now+2200;
-  if(muted||!window.speechSynthesis)return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ru-RU';
-    if(VOICES.length)u.voice=VOICES[Math.min(c.v,VOICES.length-1)];u.pitch=c.pitch;u.rate=c.rate;u.volume=1;speechSynthesis.speak(u);}catch(e){}
-}
-let crew={leadLvl:0,leadT:0,lookT:0,clearT:0,warned:false,river:false};
-const DEPTH={10:'Десять саженей!',7:'Семь саженей!',5:'Пять саженей!',3:'Три сажени! Мелеем!',2:'Две сажени! Под килем риф!'};
-function crewStep(dt){
-  const t=st.t, c=Math.cos(st.h), s=Math.sin(st.h);
-  // лотовый: глубина по расстоянию от носа до ближайшего рифа
-  const bx=st.px+s*BOW, bz=st.pz+c*BOW; let clr=1e9;
-  for(const o of near(bx,bz,150)){const dx=o.x-bx,dz=o.z-bz;if(Math.abs(dx)>140||Math.abs(dz)>140)continue;
-    const fwd=dx*s+dz*c, side=Math.abs(dx*c-dz*s), r=Math.max(o.cw,o.d)/2; if(fwd<-r)continue; // только то, что впереди по курсу
-    if(side-r>SHIP_HALF+8)continue; clr=Math.min(clr,Math.max(0,fwd-r));}
-  const lvl=clr>90?10:clr>60?7:clr>38?5:clr>18?3:2;
-  if((lvl!==crew.leadLvl&&t-crew.leadT>2.5)||t-crew.leadT>9){crew.leadLvl=lvl;crew.leadT=t;say('lead',DEPTH[lvl],lvl<=3?2:1);}
-  // впередсмотрящий: новые рифы впереди и по бортам
-  if(t-crew.lookT>4.5){
-    let best=null;for(const o of near(st.px,st.pz,200)){if(o.called)continue;const v=cam(o.x,o.z);if(v.cz<25||v.cz>170)continue;const a=Math.atan2(v.cx,v.cz);if(Math.abs(v.cx)>Math.max(o.cw,o.d)/2+14)continue; // кричит только о том, что на пути
-      
-      if(!best||v.cz<best.cz)best={o,a,cz:v.cz};}
-    if(best){for(const o of near(best.o.x,best.o.z,80))if(Math.hypot(o.x-best.o.x,o.z-best.o.z)<70)o.called=1;crew.lookT=t;crew.warned=true;crew.clearT=t;
-      say('look',Math.abs(best.a)<.2?'Буруны прямо по курсу!':best.a>0?'Риф справа по борту!':'Риф слева по борту!',3);}
-  }
-  // «чистая вода»: впереди долго ничего нет после предупреждения
-  if(crew.warned&&t-crew.clearT>7){let any=false;for(const o of near(st.px,st.pz,160)){const v=cam(o.x,o.z);if(v.cz>10&&v.cz<150&&Math.abs(Math.atan2(v.cx,v.cz))<.35){any=true;break;}}
-    if(!any){crew.warned=false;crew.lookT=t;say('look','Впереди чистая вода!',2);}else crew.clearT=t-4;}
-  if(!crew.river&&Math.hypot(GOALX-st.px,GZ-st.pz)<420){const v=cam(GOALX,GZ);if(Math.abs(Math.atan2(v.cx,v.cz))<.6&&v.cz>0){crew.river=true;crew.lookT=t;say('look','Вижу устье реки!',3);}}
-}
 function start(){
   // полный экран (Android, компьютер); на iPhone — только если добавить на экран «Домой»
   const de=document.documentElement;
   try{const r=(de.requestFullscreen||de.webkitRequestFullscreen)?.call(de,{navigationUI:'hide'});if(r&&r.then)r.then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{});}catch(e){}
-  audioStart();if(window.speechSynthesis){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}catch(e){}}
-  crew={leadLvl:0,leadT:0,lookT:2,clearT:0,warned:false,river:false};
+  audioStart();
   reset();$('ov').style.display='none';running=true;}
 $('go').onclick=start;
 
@@ -492,7 +462,7 @@ const CREWS=[{n:58,cols:8,fw:114,fh:231,x:518,y:363,fx:560,fy:590,off:0},{n:58,c
 CREWS.forEach((c,i)=>{c.img=new Image();c.img.src='img/helm-crew'+i+'.webp';});
 const crx=$('crew').getContext('2d'),KX=1616/1536,KY=1078/1024;
 function drawCrew(T){crx.clearRect(0,0,1616,1078);
-  for(const c of CREWS){if(!c.img.complete||!c.img.naturalWidth)continue;const f=(Math.floor(T*12)+c.off)%c.n;
+  for(const c of CREWS){if(!c.img.complete||!c.img.naturalWidth)continue;const f=(Math.floor(T*(Q.lv?12:8))+c.off)%c.n;
     crx.fillStyle='rgba(30,15,5,.28)';crx.beginPath();crx.ellipse(c.fx*KX,c.fy*KY,c.fw*.38*KX,7,0,0,TAU);crx.fill(); // тень под ногами
     crx.drawImage(c.img,(f%c.cols)*c.fw,Math.floor(f/c.cols)*c.fh,c.fw,c.fh,c.x*KX,c.y*KY,c.fw*KX,c.fh*KY);}}
 function render(T){
@@ -509,26 +479,26 @@ function render(T){
     ctx.translate(768+shx*.3,HOR+shy*.3);ctx.rotate(-roll*.6*Math.PI/180);ctx.translate(-768,-HOR);
     drawBack(-bob*.4);
     drawGoal(-bob*.4);
-    const vis=near(s.px,s.pz,520).map(o=>({o,...cam(o.x,o.z)})).filter(v=>v.cz>4&&v.cz<500&&Math.abs(v.cx)<v.cz*1.1+v.o.w).sort((a,b)=>a.cz-b.cz).slice(0,110).reverse();
-    // мелководье над рифами: светлая бирюза на воде по контуру рифа — по ней штурман и видит, где мель, а где глубокий фарватер
-    ctx.save();
-    for(const v of vis){const o=v.o;if(v.cz>320)continue;const p=shape(o);let ok=true;const pts=[];
-      for(const [a,b] of p){const w=cam(o.x+a*1.12,o.z+b*1.12);if(w.cz<2){ok=false;break;}pts.push([768+w.cx/w.cz*F,hor+CAMH*F/w.cz]);}
-      if(!ok)continue;const fade=Math.min(1,(320-v.cz)/120);
-      ctx.fillStyle=o.type==='shoal'?`rgba(150,235,215,${.28*fade})`:`rgba(120,225,210,${.16*fade})`;
-      ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();}
-    ctx.restore();
-    for(const v of vis){const o=v.o,z=v.cz,k=F/z,sx=768+v.cx/z*F,sy=hor+CAMH*F/z,sw=o.w*k;
+    // список ближних рифов обновляем 10 раз в секунду, а каждый кадр только пересчитываем их положение
+    if(T-st.candT>.1||T<st.candT){st.candT=T;st.cand=near(s.px,s.pz,520);}
+    const c0=Math.cos(s.h),s0=Math.sin(s.h),VIS=st.vis||(st.vis=[]);VIS.length=0;
+    for(const o of st.cand){const dx=o.x-s.px,dz=o.z-s.pz,cz=dz*c0+dx*s0;if(cz<=4||cz>=500)continue;const cx=dx*c0-dz*s0;if(Math.abs(cx)>cz*1.1+o.w)continue;o._cx=cx;o._cz=cz;VIS.push(o);}
+    VIS.sort((a,b)=>a._cz-b._cz);if(VIS.length>Q.spr[Q.lv])VIS.length=Q.spr[Q.lv];
+    // мелководье над ближними рифами — по светлой воде штурман видит, где мель
+    if(Q.lv>0){let n=0;
+      for(const o of VIS){if(o._cz>300||++n>50)break;const p=shape(o);let ok=true;ctx.beginPath();
+        for(let i=0;i<p.length;i++){const ax=o.x+p[i][0]*1.12-s.px,az=o.z+p[i][1]*1.12-s.pz,wz=az*c0+ax*s0;if(wz<2){ok=false;break;}const X=768+(ax*c0-az*s0)/wz*F,Y=hor+CAMH*F/wz;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}
+        if(!ok)continue;const fade=Math.min(1,(300-o._cz)/120);ctx.fillStyle=o.type==='shoal'?`rgba(150,235,215,${.28*fade})`:`rgba(120,225,210,${.16*fade})`;ctx.fill();}}
+    for(let i=VIS.length-1;i>=0;i--){const o=VIS[i],z=o._cz,k=F/z,sx=768+o._cx/z*F,sy=hor+CAMH*F/z,sw=o.w*k;
       if(sx<-sw||sx>1536+sw)continue;
       ctx.globalAlpha=Math.min(1,(500-z)/130);
       if(o.type==='shoal')drawShoal(o,sx,sy,k,CAMH/z);else drawSprite(o,sx,sy,k,z,T);
       ctx.globalAlpha=1;}
     // пена от хода корабля вдоль бортов
-    for(let i=0;i<26;i++){const ph=((T*SPEED*.9+i*7.3)%60)/60, side=i%2?1:-1, z=16-ph*14;
+    for(let i=0,N=Q.lv?26:12;i<N;i++){const ph=((T*SPEED*.9+i*7.3)%60)/60, side=i%2?1:-1, z=16-ph*14;
       const x=768+side*(SHIP_HALF+2+ph*2)/Math.max(2,z)*F*.55, y=hor+CAMH*F/Math.max(3,z+6);
       if(x<-50||x>1590)continue;ctx.fillStyle=`rgba(255,255,255,${.35*(1-ph)})`;ctx.beginPath();ctx.ellipse(x,y,40*(1-ph)+10,6*(1-ph)+2,0,0,TAU);ctx.fill();}
-    if(T-(window._mapT||0)>.1){window._mapT=T;drawMap();} // карта 10 раз в секунду
-    surfUpdate();
+    if(T-(window._mapT||0)>.16||T<(window._mapT||0)){window._mapT=T;drawMap();surfUpdate();} // карта и прибой — 6 раз в секунду
   }
   deck.style.transform=`translate(${shx}px,${bob*.25+shy}px) rotate(${roll}deg)`;
   $('crew').style.transform=deck.style.transform;drawCrew(T);
