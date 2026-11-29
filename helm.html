@@ -214,6 +214,11 @@ function chanClear(x,z){ // сколько метров от точки до к�
 const TYPES=['reef-long2','reef-heads','reef-long','cay','reef-heads','cay-mangrove','reef-long2','shoal','reef-long2','reef-heads'];
 function mkObs(type,x,z,size){const S=SPR[type],w=size;
   return {type,x,z,w,cw:w*.86,d:w*.86*.72,seed:Math.random()*1000,sc:type==='shoal'?1:w/S.w,flip:Math.random()<.5};}
+/* риф подгоняется по размеру, пока весь его контур не окажется вне фарватера */
+function fitObs(type,x,z,size){let o=mkObs(type,x,z,size);
+  for(let k=0;k<8;k++){let bad=false;for(const [a,b] of shape(o))if(chanClear(o.x+a,o.z+b)<0){bad=true;break;}
+    if(!bad)return o; size*=.82; if(size<14)return null; const seed=o.seed,fl=o.flip;o=mkObs(type,x,z,size);o.seed=seed;o.flip=fl;}
+  return null;}
 function reset(){
   const obs=[]; const STEP=70;
   for(let gz=-300;gz<=LEN+20;gz+=STEP)for(let gx=-520;gx<=560;gx+=STEP){
@@ -222,7 +227,7 @@ function reset(){
     let size=Math.min(rnd(92,130),room*2/.86*.98); if(size<30)continue;
     let type=TYPES[Math.floor(Math.random()*TYPES.length)];
     if(size<45&&type!=='shoal')type='reef-heads';
-    obs.push(mkObs(type,x,z,size));
+    const o1=fitObs(type,x,z,size); if(o1)obs.push(o1);
   }
   // второй проход: каждая точка вне фарватеров должна быть закрыта рифом — без дыр в стенках
   for(let gz=-280;gz<=LEN+10;gz+=14)for(let gx=-500;gx<=540;gx+=14){
@@ -230,8 +235,8 @@ function reset(){
     const room=chanClear(x,z); if(room<7||room>55)continue; // закрываем только стенки у фарватеров, глубь рифа не нужна
     let cov=false;for(const o of obs){if(Math.abs(o.x-x)>o.cw/2+2||Math.abs(o.z-z)>o.d/2+2)continue;if(inShape(o,x,z)){cov=true;break;}}
     if(cov)continue;
-    const size=Math.max(26,Math.min(rnd(48,70),room*2/.86*.98));
-    obs.push(mkObs(Math.random()<.7?'reef-heads':Math.random()<.5?'shoal':'cay',x,z,size));
+    const size=Math.min(rnd(48,70),room*2/.86*.98); if(size<14)continue; // риф никогда не залезает в фарватер
+    const o2=fitObs(Math.random()<.7?'reef-heads':Math.random()<.5?'shoal':'cay',x,z,size); if(o2)obs.push(o2);
   }
   const grid=new Map();for(const o of obs){const k=Math.floor(o.x/100)+','+Math.floor(o.z/100);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o);}
   st={t:0,pz:0,px:0,h:0,w:0,hp:3,inv:0,obs,grid,drag:null,done:false,shake:0,seen:{},fog:new Uint8Array(60*80)};

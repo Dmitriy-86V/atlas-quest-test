@@ -61,11 +61,16 @@ if (ENGINE === 'chrome') {
   const logic = await p.evaluate(() => {
     window.toast = () => {}; window.tip = () => {}; window.sfx = () => {};
     const out = { paths: [], leaks: [], straight: 0 };
-    const drive = (P) => { let hits = 0; window.hit = () => { hits++; st.inv = 1; }; let wi = 1;
-      for (let i = 0; i < 9000 && !st.done; i++) { const t = P[Math.min(wi, P.length - 1)]; if (Math.hypot(t[0] - st.px, t[1] - st.pz) < 25) wi++;
-        const d = wrapA(Math.atan2(t[0] - st.px, t[1] - st.pz) - st.h); keys.r = d > .03 ? 1 : 0; keys.l = d < -.03 ? 1 : 0; step(1 / 30); }
+    // автопилот «следуй по линии фарватера»: ближайшая точка на линии + 35 м вперёд по ней
+    const drive = (P) => { let hits = 0; window.hit = () => { hits++; st.inv = 1; };
+      const segL = []; let tot = 0; for (let i = 0; i < P.length - 1; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segL.push(L); tot += L; }
+      const at = s => { for (let i = 0; i < segL.length; i++) { if (s <= segL[i]) { const t = s / segL[i]; return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t]; } s -= segL[i]; } return P[P.length - 1]; };
+      let sCur = 0;
+      for (let i = 0; i < 9000 && !st.done; i++) {
+        let best = 1e9; for (let s = Math.max(0, sCur - 20); s <= Math.min(tot, sCur + 60); s += 2) { const q = at(s), d = Math.hypot(q[0] - st.px, q[1] - st.pz); if (d < best) { best = d; sCur = s; } }
+        const t = at(Math.min(tot, sCur + 35)); const d = wrapA(Math.atan2(t[0] - st.px, t[1] - st.pz) - st.h); keys.r = d > .02 ? 1 : 0; keys.l = d < -.02 ? 1 : 0; step(1 / 30); }
       return { hits, done: st.done }; };
-    for (let run = 0; run < 3; run++) {
+    for (let run = 0; run < 5; run++) {
       for (const ch of [0, 1, 2]) { reset(); running = false; out.paths.push(drive((ch === 2 ? [[0, -20]] : []).concat(CH[ch].p))); }
       // поиск обхода: из начала в конец, не заходя в фарватеры
       reset(); const G = 5, x0 = -500, z0 = -280, W = 209, H = 284, blk = new Uint8Array(W * H);
@@ -78,11 +83,14 @@ if (ENGINE === 'chrome') {
         for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= W || b >= H) continue; const n = b * W + a; if (seen[n] || blk[n]) continue; seen[n] = 1; q.push(n); } }
       out.leaks.push(leak);
     }
+    // ни один риф не залезает в фарватер (10 раскладок)
+    out.intrude = 0; for (let r = 0; r < 10; r++) { reset(); for (const o of st.obs) for (const [a, b] of shape(o)) if (chanClear(o.x + a, o.z + b) < -0.5) { out.intrude++; break; } }
     reset(); running = false; let hits = 0; window.hit = () => { hits++; st.inv = 1; }; for (let i = 0; i < 1500; i++) step(1 / 30); out.straight = hits;
     return out;
   });
-  ok('лабиринт: все три пути проходимы без ударов (3 раскладки)', logic.paths.every(r => r.done && r.hits === 0), JSON.stringify(logic.paths));
-  ok('лабиринт: нет обхода через стенки (3 раскладки)', logic.leaks.every(l => !l), JSON.stringify(logic.leaks));
+  ok('лабиринт: все три пути проходимы без ударов (5 раскладок)', logic.paths.every(r => r.done && r.hits === 0), JSON.stringify(logic.paths));
+  ok('лабиринт: нет обхода через стенки (5 раскладок)', logic.leaks.every(l => !l), JSON.stringify(logic.leaks));
+  ok('лабиринт: ни один риф не залезает в фарватер (10 раскладок)', logic.intrude === 0, `нарушений: ${logic.intrude}`);
   ok('лабиринт: напролом не пройти', logic.straight >= 10, `ударов: ${logic.straight}`);
 }
 
