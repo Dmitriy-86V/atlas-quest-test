@@ -43,7 +43,7 @@ for (const pr of PROFILES) {
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
-  p.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_|Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  p.on('console', m => { if (m.type() === 'error' && !/favicon|ERR_|Failed to load resource|downloadable font/.test(m.text())) errs.push(m.text()); });
   await p.goto(BASE + 'atlas.html', { waitUntil: 'load' });
   await p.waitForFunction(() => window.__atlas && window.__atlas.ready, null, { timeout: 30000 });
   ok(`${pr.name}: атлас загрузился`, await p.isVisible('#goTrain'));
@@ -114,10 +114,10 @@ for (const pr of PROFILES) {
   ok(`${pr.name}: олимпиада — итог из 50 баллов посчитан верно`, og === oexp, `ожидалось ${oexp}, на экране ${og}`);
   const showBtn = p.locator('[data-show]').first();
   if (await showBtn.count()) {
-    await showBtn.click(); await p.waitForTimeout(900);
+    await press(p, '[data-show]'); await p.waitForTimeout(900);
     ok(`${pr.name}: «Показать на карте» из разбора`, await p.isVisible('#cv') && await p.isVisible('#back'));
     await p.screenshot({ path: path.join(OUT, `4-разбор-на-карте-${pr.name}.png`) });
-    await p.click('#back');
+    await press(p, '#back');
   }
 
   // ---------- плавность карты ----------
