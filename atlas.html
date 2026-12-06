@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Атлас Альвареса</title>
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Philosopher:wght@400;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14303f;--bg2:#1f4a5e;--parch:#f4e8cc;--paper:#fffaf0;--ink:#3a2a1a;--ink2:#6b5640;--line:#c9b285;--accent:#9c4a24;--gold:#c08a1e;
+  --ok:#2f7a4a;--okbg:#e3efdc;--bad:#a23b2f;--badbg:#f6e0da;--sea:#a9c9cc;--land:#efe2c2}
+*{box-sizing:border-box;min-width:0}
+html{background:#14303f}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(ellipse at top,var(--bg2),var(--bg) 70%);background-attachment:fixed;color:var(--ink);
+  font:17px/1.5 'PT Serif',Georgia,serif;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:'Philosopher',Georgia,serif;margin:0 0 .45em;line-height:1.15}
+p{margin:0 0 .7em}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{font-family:'Philosopher',Georgia,serif;font-weight:700;font-size:17px;background:var(--accent);color:#fff8ec;border:0;border-radius:10px;padding:10px 18px;min-height:48px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn:disabled{opacity:.4;cursor:default}
+.card{background:var(--parch);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.muted{color:var(--ink2)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px max(12px,env(safe-area-inset-left));color:#f4e8cc;background:rgba(10,30,40,.85);backdrop-filter:blur(4px)}
+.top a{color:#f4e8cc;text-decoration:none;font-size:15px;white-space:nowrap}
+.top b{font-family:'Philosopher',serif;font-size:20px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .pill{font-size:15px;background:rgba(255,255,255,.12);border-radius:20px;padding:3px 10px;white-space:nowrap}
+</style>
+<header class="top"><a href="index.html">← В игру</a><b id="ttl">Атлас Альвареса</b><span class="pill hide" id="timer"></span><span class="pill hide" id="score"></span></header>
+
+<style>
+.page{max-width:760px;margin:0 auto;padding:16px}
+.intro{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:start}
+.intro img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--line)}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px}
+.modes h2{font-size:23px}
+label.f{display:block;font-size:15px;color:var(--ink2);margin:8px 0 4px}
+select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:9px;background:var(--paper);padding:0 10px;font-size:16px}
+.prog{height:10px;background:#e6d7b3;border-radius:6px;overflow:hidden;margin:6px 0}.prog i{display:block;height:100%;background:var(--ok)}
+#load{color:#f4e8cc;text-align:center;padding:40px 16px}
+@media(max-width:520px){.intro{grid-template-columns:64px minmax(0,1fr)}.intro img{width:64px;height:64px}}
+</style>
+<div id="load">Раскрываю атлас… <span id="loadp"></span></div>
+
+<main class="page hide" id="home">
+  <div class="card intro"><img src="img/alvarez-face.jpg" alt="">
+    <div><h1>Атлас Альвареса</h1>
+      <p>Картограф оставил атлас с вопросами. Ответь на вопрос — а потом найди этот объект на карте. После каждого вопроса — короткая справка.</p>
+      <p class="muted" id="stat"></p><div class="prog"><i id="statbar" style="width:0"></i></div></div></div>
+  <div class="modes">
+    <div class="card"><h2>Тренировка</h2><p class="muted">10 вопросов. Сначала ответ, потом поиск на карте. Ошибки будут попадаться чаще, пока не запомнятся.</p>
+      <label class="f" for="freg">Где</label><select id="freg"></select>
+      <label class="f" for="ftop">Тема</label><select id="ftop"></select>
+      <p class="muted" id="favail" style="font-size:15px;margin-top:6px"></p>
+      <button class="btn" id="goTrain" style="width:100%">Начать</button></div>
+    <div class="card"><h2>Олимпиада</h2><p class="muted">Как на районном этапе: 30 вопросов, 15 по 1 баллу, 10 по 2 балла, 5 по 3 балла. 45 минут. Ответы и разбор — в конце.</p>
+      <button class="btn" id="goOlymp" style="width:100%;margin-top:8px">Начать олимпиаду</button></div>
+  </div>
+</main>
+
+<style>
+#play{position:fixed;inset:0;top:var(--toph,52px);display:grid;grid-template-rows:minmax(240px,46%) minmax(0,1fr)}
+#play.nomap{grid-template-rows:0 minmax(0,1fr)}
+#play.nomap .mapbox{display:none}
+@media (min-aspect-ratio:1/1) and (min-width:700px){#play{grid-template-rows:none;grid-template-columns:minmax(0,1fr) min(440px,44%)}#play.nomap{grid-template-columns:0 minmax(0,1fr)}}
+.mapbox{position:relative;background:#0f2633;overflow:hidden;touch-action:none}
+.mapbox canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.mapbox.aim canvas{cursor:crosshair}
+.ctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.ctl button,.views button{min-width:44px;min-height:44px;border-radius:10px;border:1px solid rgba(0,0,0,.25);background:rgba(255,250,240,.92);font-weight:700;font-size:20px;cursor:pointer}
+.views{position:absolute;left:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap}
+.views button{font-size:14px;font-family:'Philosopher',serif;padding:0 10px}
+.aimtip{position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:calc(100% - 80px);background:rgba(58,42,26,.88);color:#fff8ec;border-radius:10px;padding:6px 12px;font-size:15px;text-align:center;pointer-events:none}
+.panel{overflow:auto;padding:14px 14px max(20px,env(safe-area-inset-bottom));background:var(--parch)}
+.meta{font-size:14px;color:var(--ink2);display:flex;gap:6px 12px;flex-wrap:wrap}
+.qt{font-size:19px;font-weight:700;margin:8px 0 12px;line-height:1.35}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:center;text-align:left;min-height:48px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);cursor:pointer;font-size:17px}
+.opt b{font-family:'Philosopher',serif;color:var(--accent);min-width:1.2em}
+.opt.pick{border-color:var(--accent);background:#f7e3cf}
+.opt.r{border-color:var(--ok);background:var(--okbg)}
+.opt.w{border-color:var(--bad);background:var(--badbg)}
+.opt:disabled{cursor:default}
+.say{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:16px}
+.say.ok{background:var(--okbg);color:#1f5332}.say.bad{background:var(--badbg);color:#7a2a20}.say.info{background:#ece0c3}
+.facts{margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.facts h3{font-size:18px;margin-bottom:6px}.facts ul{margin:0;padding-left:1.1em}.facts li{margin:3px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+</style>
+<section id="play" class="hide">
+  <div class="mapbox" id="mapbox"><canvas id="cv"></canvas>
+    <div class="aimtip hide" id="aimtip"></div>
+    <div class="ctl"><button id="zin" aria-label="Приблизить">+</button><button id="zout" aria-label="Отдалить">−</button></div>
+    <div class="views"><button data-v="world">Мир</button><button data-v="eurasia">Евразия</button><button data-v="kz">Казахстан</button></div>
+  </div>
+  <div class="panel" id="panel"></div>
+</section>
+
+<style>
+.res h1{font-size:34px}
+.big{font-family:'Philosopher',serif;font-size:46px;font-weight:700;color:var(--accent);line-height:1}
+.rows{display:grid;gap:6px;margin:10px 0}
+.rw{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:15px}
+.rw .bar{height:12px;background:#e6d7b3;border-radius:6px;overflow:hidden}.rw .bar i{display:block;height:100%;background:var(--ok)}
+.rw span:last-child{text-align:right;white-space:nowrap}
+.mist{border-top:1px solid var(--line);padding:10px 0}
+.mist .q{font-weight:700}
+.mist .a{font-size:15px}
+.mist .a .r{color:var(--ok);font-weight:700}.mist .a .w{color:var(--bad)}
+@media(max-width:520px){.rw{grid-template-columns:minmax(0,8em) minmax(0,1fr) 4em}}
+</style>
+<main class="page hide" id="result"><div class="card res" id="resbox"></div></main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L = 'ABCDE', K = 10000;
+let BANK, MAP, Q = [], TOPICS = {};
+
+/* ---------- регионы для фильтра ---------- */
+const REG = {kz:'Казахстан', eu:'Европа', as:'Азия и Россия', af:'Африка', am:'Америка', oc:'Океаны, полюса, Австралия', gen:'Без карты: наука о Земле'};
+const regOf = q => q.region === 'Казахстан' ? 'kz' : q.region === 'Европа' ? 'eu'
+  : ['Азия','Центральная Азия','Россия','Сибирь и Аляска'].includes(q.region) ? 'as' : q.region === 'Африка' ? 'af'
+  : ['Южная Америка','Северная Америка'].includes(q.region) ? 'am' : q.region === '—' ? 'gen' : 'oc';
+
+/* ---------- прогресс (в браузере ребёнка) ---------- */
+let PR = {};
+try { PR = JSON.parse(localStorage.getItem('alvarez-atlas-v1') || '{}') } catch (e) {}
+const saveP = () => { try { localStorage.setItem('alvarez-atlas-v1', JSON.stringify(PR)) } catch (e) {} };
+const mark = (id, ok, mapOk) => { const p = PR[id] = PR[id] || {c:0, w:0, m:0}; ok ? p.c++ : p.w++; if (mapOk) p.m++; saveP(); };
+
+/* ---------- проекция (та же, что в сборщике) ---------- */
+function proj(lon, lat) {
+  const l = lon * Math.PI / 180, p = lat * Math.PI / 180, p2 = p * p, p4 = p2 * p2;
+  return [l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
+         -p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))];
+}
+
+/* ---------- карта ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d'), box = $('mapbox');
+let W = 0, H = 0, DPR = 1, view = {x: 0, y: -0.1, s: 100}, dirty = true;
+let P = {};             // Path2D слоёв
+let hl = null;          // подсвеченная цель {t, until}
+let marks = [];         // отметки касаний {x,y,ok,t}
+let aiming = null;      // колбэк касания в режиме «покажи на карте»
+const toPath = (arr, close) => { const p = new Path2D(); for (const r of arr) { p.moveTo(r[0] / K, r[1] / K); for (let i = 2; i < r.length; i += 2) p.lineTo(r[i] / K, r[i + 1] / K); if (close) p.closePath(); } return p; };
+function buildPaths() {
+  const b = MAP.base;
+  P.land = toPath(b.land.flat(), true); P.kz = toPath(b.kz, true);
+  P.riv = toPath(b.rivers, false); P.sphere = toPath([b.sphere], true);
+  P.eq = toPath([b.grat[0]], false); P.trop = toPath(b.grat.slice(1), false);
+  for (const id in MAP.targets) { const t = MAP.targets[id]; if (t.k !== 'pt') t.path = toPath(t.g, t.k === 'pg'); t.bb = bbox(t); t.lp = labelPoint(t); }
+}
+function bbox(t) {
+  if (t.k === 'pt') return [t.g[0] / K, t.g[1] / K, t.g[0] / K, t.g[1] / K];
+  let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const r of t.g) for (let i = 0; i < r.length; i += 2) { const x = r[i] / K, y = r[i + 1] / K; if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; }
+  return [a, b, c, d];
+}
+function inPoly(t, x, y) {
+  let inside = false;
+  for (const r of t.g) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const xi = r[i] / K, yi = r[i + 1] / K, xj = r[j] / K, yj = r[j + 1] / K;
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function nearest(t, x, y) { // ближайшая точка цели и расстояние (в единицах карты)
+  if (t.k === 'pt') { const px = t.g[0] / K, py = t.g[1] / K; return {d: Math.hypot(px - x, py - y), x: px, y: py}; }
+  let best = {d: 1e9};
+  for (const r of t.g) for (let i = 2; i < r.length; i += 2) {
+    const ax = r[i - 2] / K, ay = r[i - 1] / K, bx = r[i] / K, by = r[i + 1] / K, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, qx = ax + u * dx, qy = ay + u * dy, d = Math.hypot(x - qx, y - qy);
+    if (d < best.d) best = {d, x: qx, y: qy};
+  }
+  return best;
+}
+function labelPoint(t) {
+  if (t.k === 'pt') return [t.g[0] / K, t.g[1] / K];
+  if (t.k === 'ln') { let best = null, bl = -1; for (const r of t.g) if (r.length > bl) { bl = r.length; best = r; } const i = (best.length / 4 | 0) * 2; return [best[i] / K, best[i + 1] / K]; }
+  // область: ищем точку внутри, ближайшую к центру самого большого кольца
+  let big = null, ba = -1;
+  for (const r of t.g) { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += (r[j] * r[i + 1] - r[i] * r[j + 1]); a = Math.abs(a); if (a > ba) { ba = a; big = r; } }
+  const one = {k: 'pg', g: [big]}, bb = bbox(one), cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+  if (inPoly(one, cx, cy)) return [cx, cy];
+  let best = [big[0] / K, big[1] / K], bd = 1e9;
+  for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) {
+    const x = bb[0] + (bb[2] - bb[0]) * i / 24, y = bb[1] + (bb[3] - bb[1]) * j / 24;
+    if (inPoly(one, x, y)) { const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = [x, y]; } }
+  }
+  return best;
+}
+const KM = 6371 * 0.95; // км в единице карты (приблизительно, для подсказок)
+const minS = () => Math.min(W / 5.6, H / 2.9);
+function fitBox(a, b, c, d, pad = 0.75) {
+  const s = Math.min(W * pad / Math.max(c - a, 1e-3), H * pad / Math.max(d - b, 1e-3));
+  return {x: (a + c) / 2, y: (b + d) / 2, s: Math.max(minS(), Math.min(s, minS() * 60))};
+}
+const VIEWS = {world: () => ({x: 0, y: -0.12, s: minS()}),
+  eurasia: () => { const a = proj(-12, 72), b = proj(150, 5); return fitBox(Math.min(a[0], proj(-12, 5)[0]), a[1], Math.max(b[0], proj(150, 72)[0]), b[1], .98); },
+  kz: () => { const a = proj(46, 56), b = proj(88, 40); return fitBox(proj(46, 40)[0], a[1], proj(88, 56)[0], b[1], .95); }};
+let anim = null;
+function flyTo(v, ms = 650) { if (!W || !(v.s > 0)) return; anim = {from: {...view}, to: v, t0: performance.now(), ms}; dirty = true; }
+function clampView() { view.s = Math.max(minS(), Math.min(view.s, minS() * 80)); view.x = Math.max(-2.8, Math.min(2.8, view.x)); view.y = Math.max(-1.5, Math.min(1.5, view.y)); }
+function resize() {
+  const r = box.getBoundingClientRect(); DPR = Math.min(window.devicePixelRatio || 1, 2);
+  if (!r.width || !r.height) return;
+  const first = !W; W = r.width; H = r.height; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  if (first) view = VIEWS.world(); clampView(); dirty = true;
+}
+function draw(now) {
+  if (anim) {
+    const k = Math.min(1, (now - anim.t0) / anim.ms), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2, A = anim.from, B = anim.to;
+    const ls = Math.log(A.s) + (Math.log(B.s) - Math.log(A.s)) * e;
+    view = {x: A.x + (B.x - A.x) * e, y: A.y + (B.y - A.y) * e, s: Math.exp(ls)}; if (k >= 1) anim = null; dirty = true;
+  }
+  const pulse = hl && now < hl.until;
+  if (!dirty && !pulse && !marks.some(m => now - m.t < 700)) return;
+  dirty = false;
+  const s = view.s;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#0f2633'; ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(DPR * s, 0, 0, DPR * s, DPR * (W / 2 - view.x * s), DPR * (H / 2 - view.y * s));
+  ctx.fillStyle = '#a9c9cc'; ctx.fill(P.sphere);
+  ctx.lineWidth = 1 / s; ctx.strokeStyle = 'rgba(40,80,95,.35)'; ctx.setLineDash([6 / s, 5 / s]); ctx.stroke(P.trop);
+  ctx.strokeStyle = 'rgba(40,80,95,.6)'; ctx.setLineDash([]); ctx.stroke(P.eq);
+  ctx.fillStyle = '#efe2c2'; ctx.fill(P.land, 'evenodd');
+  ctx.fillStyle = 'rgba(192,138,30,.10)'; ctx.fill(P.kz, 'evenodd');
+  ctx.strokeStyle = '#a88f62'; ctx.lineWidth = .7 / s; ctx.stroke(P.land);
+  ctx.strokeStyle = '#7a6236'; ctx.lineWidth = 1.4 / s; ctx.stroke(P.kz);
+  if (s > minS() * 1.6) { ctx.strokeStyle = 'rgba(60,120,150,.75)'; ctx.lineWidth = .9 / s; ctx.stroke(P.riv); }
+  if (hl) {
+    const t = hl.t, a = pulse ? .55 + .45 * Math.sin((now - hl.t0) / 160) : 1;
+    ctx.globalAlpha = a;
+    if (t.k === 'pg') { ctx.fillStyle = 'rgba(156,74,36,.42)'; ctx.fill(t.path, 'evenodd'); ctx.strokeStyle = '#9c4a24'; ctx.lineWidth = 2 / s; ctx.stroke(t.path); }
+    else if (t.k === 'ln') { ctx.strokeStyle = 'rgba(255,250,240,.9)'; ctx.lineWidth = 7 / s; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(t.path); ctx.strokeStyle = '#9c4a24'; ctx.lineWidth = 3.5 / s; ctx.stroke(t.path); }
+    else { const r = Math.max(t.r / KM, 7 / s); ctx.beginPath(); ctx.arc(t.g[0] / K, t.g[1] / K, r, 0, 2 * Math.PI); ctx.fillStyle = 'rgba(156,74,36,.25)'; ctx.fill(); ctx.lineWidth = 2 / s; ctx.strokeStyle = '#9c4a24'; ctx.stroke(); ctx.beginPath(); ctx.arc(t.g[0] / K, t.g[1] / K, 3.5 / s, 0, 2 * Math.PI); ctx.fillStyle = '#9c4a24'; ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const m of marks) {
+    const [sx, sy] = toScr(m.x, m.y); ctx.lineWidth = 3; ctx.strokeStyle = m.ok ? '#2f7a4a' : '#a23b2f';
+    ctx.beginPath(); if (m.ok) ctx.arc(sx, sy, 11, 0, 2 * Math.PI); else { ctx.moveTo(sx - 9, sy - 9); ctx.lineTo(sx + 9, sy + 9); ctx.moveTo(sx + 9, sy - 9); ctx.lineTo(sx - 9, sy + 9); } ctx.stroke();
+  }
+  if (hl && hl.label) {
+    const [sx, sy] = toScr(hl.t.lp[0], hl.t.lp[1]); ctx.font = '700 15px "PT Serif",Georgia,serif';
+    const tw = ctx.measureText(hl.label).width, bx = Math.max(6, Math.min(W - tw - 18, sx - tw / 2 - 6)), by = Math.max(6, Math.min(H - 32, sy - 40));
+    ctx.fillStyle = 'rgba(255,250,240,.95)'; ctx.strokeStyle = '#9c4a24'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, tw + 12, 26, 7) : ctx.rect(bx, by, tw + 12, 26); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3a2a1a'; ctx.fillText(hl.label, bx + 6, by + 18);
+  }
+}
+const toScr = (x, y) => [W / 2 + (x - view.x) * view.s, H / 2 + (y - view.y) * view.s];
+const toMap = (sx, sy) => [view.x + (sx - W / 2) / view.s, view.y + (sy - H / 2) / view.s];
+(function loop(now) { if (MAP) draw(now); requestAnimationFrame(loop); })(0);
+
+/* жесты: перетаскивание, щипок, колесо, касание */
+const ptrs = new Map(); let gest = null;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
+  gest = {t: performance.now(), sx: e.offsetX, sy: e.offsetY, moved: ptrs.size > 1, v: {...view}, d0: null}; anim = null;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; gest.d0 = Math.hypot(a.x - b.x, a.y - b.y); gest.m0 = toMap((a.x + b.x) / 2, (a.y + b.y) / 2); gest.moved = true; } });
+cv.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId) || !gest) return; ptrs.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
+  if (ptrs.size === 2 && gest.d0) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    view.s = gest.v.s * d / gest.d0; clampView(); view.x = gest.m0[0] - (cx - W / 2) / view.s; view.y = gest.m0[1] - (cy - H / 2) / view.s; clampView(); dirty = true; return; }
+  if (ptrs.size === 1) { const dx = e.offsetX - gest.sx, dy = e.offsetY - gest.sy; if (Math.hypot(dx, dy) > 8) gest.moved = true;
+    if (gest.moved) { view.x = gest.v.x - dx / view.s; view.y = gest.v.y - dy / view.s; clampView(); dirty = true; } } });
+const up = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+  if (gest && !gest.moved && ptrs.size === 0 && performance.now() - gest.t < 600) tap(e.offsetX, e.offsetY);
+  if (ptrs.size === 0) gest = null; else { const [a] = [...ptrs.values()]; gest = {t: 0, sx: a.x, sy: a.y, moved: true, v: {...view}}; } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); gest = null; });
+cv.addEventListener('wheel', e => { e.preventDefault(); const m = toMap(e.offsetX, e.offsetY); view.s *= Math.exp(-e.deltaY * .0015); clampView();
+  view.x = m[0] - (e.offsetX - W / 2) / view.s; view.y = m[1] - (e.offsetY - H / 2) / view.s; clampView(); dirty = true; }, {passive: false});
+const zoomBy = f => flyTo({x: view.x, y: view.y, s: Math.max(minS(), Math.min(view.s * f, minS() * 80))}, 300);
+$('zin').onclick = () => zoomBy(2); $('zout').onclick = () => zoomBy(.5);
+document.querySelectorAll('.views button').forEach(b => b.onclick = () => flyTo(VIEWS[b.dataset.v]()));
+new ResizeObserver(resize).observe(box);
+function tap(sx, sy) { if (aiming) { const [x, y] = toMap(sx, sy); aiming(x, y); } }
+
+/* проверка попадания: допуск в пикселях, но не больше 400 км — на мелкой карте надо приблизить */
+function judge(t, x, y) {
+  const tol = Math.min(20 / view.s, 400 / KM), n = nearest(t, x, y);
+  let ok;
+  if (t.k === 'pg') ok = inPoly(t, x, y) || n.d <= tol * .6;
+  else if (t.k === 'ln') ok = n.d <= Math.max(tol, 40 / KM);
+  else ok = n.d <= Math.max(t.r / KM, tol);
+  return {ok, km: Math.round(n.d * KM / 50) * 50, dx: n.x - x, dy: n.y - y, zoomTip: !ok && 20 / view.s > 400 / KM};
+}
+const dirWord = (dx, dy) => { const v = Math.abs(dy) > Math.abs(dx) * .4 ? (dy < 0 ? 'севернее' : 'южнее') : '', h = Math.abs(dx) > Math.abs(dy) * .4 ? (dx > 0 ? 'восточнее' : 'западнее') : ''; return [v, h].filter(Boolean).join(' и '); };
+function showTarget(id, label) { const t = MAP.targets[id]; hl = {t, t0: performance.now(), until: performance.now() + 2200, label};
+  const b = t.bb, pad = t.k === 'pt' ? Math.max(t.r / KM * 6, .12) : .04, v = fitBox(b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad, .7); v.s = Math.min(v.s, minS() * 30); flyTo(v, 800); }
+
+/* ---------- игра ---------- */
+let G = null; // текущая партия
+const panel = $('panel');
+function screen(name) { for (const id of ['home', 'play', 'result']) $(id).classList.toggle('hide', id !== name); $('load').classList.add('hide');
+  document.documentElement.style.setProperty('--toph', document.querySelector('.top').offsetHeight + 'px'); if (name === 'play') { resize(); requestAnimationFrame(resize); } window.scrollTo(0, 0); }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function pickTraining(reg, top) {
+  const pool = Q.filter(q => (!reg || regOf(q) === reg) && (!top || q.topic === top));
+  const w = q => { const p = PR[q.id]; return !p ? 2 : p.w > p.c ? 3 : p.c > 2 ? .3 : 1; };
+  return shuffle(pool.map(q => ({q, k: Math.random() * w(q)}))).sort((a, b) => b.k - a.k).slice(0, 10).map(o => o.q);
+}
+function pickOlymp() {
+  const by = l => shuffle(Q.filter(q => q.lvl === l));
+  return [...by(1).slice(0, 15), ...by(2).slice(0, 10), ...by(3).slice(0, 5)];
+}
+function start(mode, list) {
+  G = {mode, list, i: 0, pts: 0, max: list.reduce((s, q) => s + q.lvl + (mode === 'train' && MAP.targets[q.id] ? 1 : 0), 0), log: [], t0: Date.now()};
+  $('score').classList.remove('hide'); $('timer').classList.toggle('hide', mode !== 'olymp');
+  if (mode === 'olymp') { G.end = Date.now() + 45 * 60e3; tick(); G.timer = setInterval(tick, 1000); }
+  $('ttl').textContent = mode === 'olymp' ? 'Олимпиада' : 'Тренировка';
+  screen('play'); ask();
+}
+function tick() { const s = Math.max(0, Math.round((G.end - Date.now()) / 1000)); $('timer').textContent = '⏱ ' + (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'); if (!s) finish(); }
+const setScore = () => $('score').textContent = G.mode === 'olymp' ? `${G.i + 1}/${G.list.length}` : `${G.pts} балл.`;
+function ask() {
+  const q = G.list[G.i]; G.q = q; G.phase = 'answer'; G.pick = null; aiming = null; hl = null; marks = []; dirty = true;
+  $('aimtip').classList.add('hide'); box.classList.remove('aim');
+  $('play').classList.toggle('nomap', G.mode === 'olymp' || !MAP.targets[q.id]);
+  setScore(); resize(); requestAnimationFrame(resize);
+  panel.innerHTML = `<div class="meta"><span>Вопрос ${G.i + 1} из ${G.list.length}</span><span>${q.lvl} балл${q.lvl > 1 ? 'а' : ''}</span><span>${esc(TOPICS[q.topic])}</span></div>
+    <p class="qt">${esc(q.q)}</p><div class="opts">${q.opts.map((o, i) => `<button class="opt" data-i="${i}"><b>${L[i]}</b><span>${esc(o)}</span></button>`).join('')}</div>
+    <div id="after"></div>` + (G.mode === 'olymp' ? `<div class="acts"><button class="btn" id="next" disabled>Дальше</button><button class="btn ghost" id="skip">Пропустить</button></div>` : '');
+  panel.scrollTop = 0;
+  panel.querySelectorAll('.opt').forEach(b => b.onclick = () => choose(+b.dataset.i));
+  if (G.mode === 'olymp') { $('next').onclick = () => olympNext(G.pick); $('skip').onclick = () => olympNext(null); }
+  if (G.mode === 'train') flyTo(VIEWS.world(), 400);
+}
+function choose(i) {
+  const q = G.q;
+  if (G.mode === 'olymp') { G.pick = i; panel.querySelectorAll('.opt').forEach(b => b.classList.toggle('pick', +b.dataset.i === i)); $('next').disabled = false; return; }
+  if (G.phase !== 'answer') return;
+  const ok = i === q.a; G.ok = ok; G.chosen = i; if (ok) G.pts += q.lvl;
+  panel.querySelectorAll('.opt').forEach(b => { const k = +b.dataset.i; b.disabled = true; if (k === q.a) b.classList.add('r'); else if (k === i) b.classList.add('w'); });
+  const t = MAP.targets[q.id];
+  $('after').innerHTML = `<div class="say ${ok ? 'ok' : 'bad'}">${ok ? 'Верно!' : 'Не совсем. Правильный ответ — ' + L[q.a] + ') ' + esc(q.opts[q.a]) + '.'}</div>`;
+  setScore();
+  if (t) aimStep(q, t); else factsStep(q, null);
+}
+function aimStep(q, t) {
+  G.phase = 'map'; G.tries = 0; box.classList.add('aim');
+  const tip = $('aimtip'); tip.textContent = `Покажи на карте: ${t.n}`; tip.classList.remove('hide');
+  $('after').insertAdjacentHTML('beforeend', `<div class="say info" id="aimsay">Теперь найди на карте: <b>${esc(t.n)}</b>. Приближай пальцами или кнопками «+», «Евразия», «Казахстан» — и коснись нужного места.${t.ap ? ' <span class="muted">(Контур на этой карте приблизительный.)</span>' : ''}</div>
+    <div class="acts"><button class="btn ghost" id="giveup">Не знаю — покажи</button></div>`);
+  $('giveup').onclick = () => reveal(q, t, false);
+  aiming = (x, y) => {
+    const r = judge(t, x, y); marks.push({x, y, ok: r.ok, t: performance.now()}); dirty = true; G.tries++;
+    if (r.ok) { G.pts++; reveal(q, t, true); return; }
+    if (G.tries >= 2) { reveal(q, t, false); return; }
+    $('aimsay').innerHTML = r.zoomTip ? `Мимо. Карта сейчас слишком мелкая — приблизь её и попробуй ещё раз.` : `Мимо, примерно ${r.km} км. Нужное место ${dirWord(r.dx, r.dy)}. Ещё одна попытка.`;
+  };
+}
+function reveal(q, t, found) {
+  aiming = null; box.classList.remove('aim'); $('aimtip').classList.add('hide');
+  G.found = found; showTarget(q.id, t.n);
+  const s = $('aimsay'); s.className = 'say ' + (found ? 'ok' : 'info'); s.innerHTML = found ? `Нашёл! +1 балл за карту.` : `Вот где это: <b>${esc(t.n)}</b>.`;
+  $('giveup')?.parentElement.remove(); setScore(); factsStep(q, t);
+}
+function factsStep(q, t) {
+  G.phase = 'facts'; mark(q.id, G.ok, G.found); G.log.push({q, pick: G.chosen, ok: G.ok, found: !!G.found}); G.found = false;
+  $('after').insertAdjacentHTML('beforeend', `<div class="facts"><h3>${q.topic === 'calc' ? 'Разбор решения' : 'Из записей картографа'}</h3><ul>${q.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>
+    <div class="acts"><button class="btn" id="next">${G.i + 1 < G.list.length ? 'Дальше' : 'Итоги'}</button></div>`);
+  $('next').onclick = () => { G.i++; G.i < G.list.length ? ask() : finish(); };
+  $('next').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+}
+function olympNext(pick) {
+  const q = G.q, ok = pick === q.a; if (ok) G.pts += q.lvl; G.log.push({q, pick, ok}); mark(q.id, ok, false);
+  G.i++; G.i < G.list.length ? ask() : finish();
+}
+function finish() {
+  if (!G || G.done) return; G.done = true; clearInterval(G.timer); aiming = null;
+  if (G.mode === 'olymp') for (let i = G.log.length; i < G.list.length; i++) G.log.push({q: G.list[i], pick: null, ok: false});
+  $('timer').classList.add('hide'); $('score').classList.add('hide'); $('ttl').textContent = 'Итоги';
+  const by = {}; for (const l of G.log) { const t = by[l.q.topic] = by[l.q.topic] || {n: 0, ok: 0}; t.n++; if (l.ok) t.ok++; }
+  const mins = Math.round((Date.now() - G.t0) / 60000), wrong = G.log.filter(l => !l.ok);
+  const maxShown = G.mode === 'olymp' ? G.list.reduce((s, q) => s + q.lvl, 0) : G.max;
+  $('resbox').innerHTML = `<h1>${G.mode === 'olymp' ? 'Олимпиада окончена' : 'Тренировка окончена'}</h1>
+    <p><span class="big">${G.pts}</span> <span class="muted">из ${maxShown} баллов · ${G.log.filter(l => l.ok).length} верных из ${G.log.length}${G.mode === 'olymp' ? ' · ' + mins + ' мин' : ''}${G.mode === 'train' ? ' · найдено на карте: ' + G.log.filter(l => l.found).length : ''}</span></p>
+    <h3>По темам</h3><div class="rows">${Object.entries(by).map(([k, v]) => `<div class="rw"><span>${esc(TOPICS[k])}</span><span class="bar"><i style="width:${Math.round(v.ok / v.n * 100)}%"></i></span><span>${v.ok} из ${v.n}</span></div>`).join('')}</div>
+    <div class="acts"><button class="btn" id="again">Ещё раз</button><button class="btn ghost" id="menu">В меню</button></div>
+    ${wrong.length ? `<h3 style="margin-top:18px">Разбор ошибок</h3>` + wrong.map(l => `<div class="mist"><p class="q">${esc(l.q.q)}</p>
+      <p class="a">${l.pick == null ? '<span class="w">Нет ответа.</span>' : `<span class="w">Твой ответ: ${L[l.pick]}) ${esc(l.q.opts[l.pick])}.</span>`} <span class="r">Верно: ${L[l.q.a]}) ${esc(l.q.opts[l.q.a])}.</span></p>
+      <ul class="a">${l.q.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${MAP.targets[l.q.id] ? `<button class="btn ghost" data-show="${l.q.id}">Показать на карте</button>` : ''}</div>`).join('') : '<p style="margin-top:14px">Ошибок нет — картограф доволен!</p>'}`;
+  const mode = G.mode, reg = G.reg, top = G.top;
+  $('again').onclick = () => mode === 'olymp' ? start('olymp', pickOlymp()) : startTrain(reg, top);
+  $('menu').onclick = home;
+  $('resbox').querySelectorAll('[data-show]').forEach(b => b.onclick = () => showOnMap(b.dataset.show));
+  screen('result');
+}
+function showOnMap(id) { // просмотр из разбора: карта на весь экран панели
+  const q = Q.find(x => x.id === id), t = MAP.targets[id];
+  screen('play'); $('play').classList.remove('nomap'); aiming = null; marks = [];
+  panel.innerHTML = `<p class="qt">${esc(t.n)}</p><div class="facts"><ul>${q.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div><div class="acts"><button class="btn" id="back">Назад к итогам</button></div>`;
+  $('back').onclick = () => { hl = null; screen('result'); };
+  requestAnimationFrame(() => { resize(); showTarget(id, t.n); });
+}
+function startTrain(reg, top) { const l = pickTraining(reg, top); start('train', l); G.reg = reg; G.top = top; }
+function home() {
+  G = null; aiming = null; hl = null; $('ttl').textContent = 'Атлас Альвареса'; $('score').classList.add('hide'); $('timer').classList.add('hide');
+  const seen = Q.filter(q => PR[q.id] && PR[q.id].c > 0).length;
+  $('stat').textContent = `Освоено вопросов: ${seen} из ${Q.length}.`; $('statbar').style.width = Math.round(seen / Q.length * 100) + '%';
+  avail(); screen('home');
+}
+function avail() { const r = $('freg').value, t = $('ftop').value, n = Q.filter(q => (!r || regOf(q) === r) && (!t || q.topic === t)).length;
+  $('favail').textContent = n ? `Подходит вопросов: ${n}.` : 'Таких вопросов пока нет — выбери другое сочетание.'; $('goTrain').disabled = !n; }
+
+/* ---------- загрузка ---------- */
+async function getJSON(url, onp) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const rd = r.body && r.body.getReader ? r.body.getReader() : null; if (!rd) return r.json();
+  const parts = []; let n = 0; for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; onp && onp(n); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+(async () => {
+  try {
+    BANK = await getJSON('atlas/bank.json'); Q = BANK.questions; TOPICS = BANK.topics;
+    MAP = await getJSON('atlas/map.json', n => $('loadp').textContent = Math.round(n / 1024) + ' КБ');
+  } catch (e) { $('load').textContent = 'Не удалось загрузить атлас: ' + e.message + '. Проверьте интернет и обновите страницу.'; return; }
+  buildPaths();
+  $('freg').innerHTML = '<option value="">Весь мир</option>' + Object.entries(REG).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('ftop').innerHTML = '<option value="">Все темы</option>' + Object.entries(TOPICS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  $('freg').onchange = $('ftop').onchange = avail;
+  $('goTrain').onclick = () => startTrain($('freg').value, $('ftop').value);
+  $('goOlymp').onclick = () => start('olymp', pickOlymp());
+  home();
+  window.__atlas = {get G() { return G }, get view() { return view }, MAP, Q, toScr, judge, targetScreen: id => toScr(...MAP.targets[id].lp),
+    focus: id => { anim = null; const t = MAP.targets[id], b = t.bb, p = t.k === 'pt' ? .05 : .02; view = fitBox(b[0] - p, b[1] - p, b[2] + p, b[3] + p, .6); clampView(); dirty = true; },
+    frame: () => { dirty = true; draw(performance.now()); }, ready: true};
+})();
+}
+</script>
+</body>
+</html>
