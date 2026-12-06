@@ -94,7 +94,11 @@ for (const pr of PROFILES) {
   await p.screenshot({ path: path.join(OUT, `3-итоги-${pr.name}.png`), fullPage: ENGINE !== 'webkit' }); // в WebKit снимок во всю длину сбивает прокрутку
 
   // ---------- олимпиада ----------
-  await p.click('#menu'); await p.evaluate(() => document.getElementById('goOlymp').scrollIntoView({ block: 'center' })); await p.click('#goOlymp');
+  await p.click('#menu');
+  const vv = await p.evaluate(() => { document.getElementById('goOlymp').scrollIntoView({ block: 'center' }); const r = document.getElementById('goOlymp').getBoundingClientRect();
+    return { scale: visualViewport ? visualViewport.scale : 1, y: Math.round(scrollY), h: document.documentElement.scrollHeight, ih: innerHeight, top: Math.round(r.top) }; });
+  ok(`${pr.name}: меню прокручивается, страница не увеличена`, vv.scale === 1 && vv.top >= 0 && vv.top < vv.ih, JSON.stringify(vv));
+  await p.click('#goOlymp');
   ok(`${pr.name}: олимпиада — таймер идёт`, /⏱ 4[45]:/.test(await p.textContent('#timer')));
   const lv = await p.evaluate(() => window.__atlas.G.list.map(q => q.lvl).join(''));
   ok(`${pr.name}: олимпиада — 30 вопросов 15/10/5`, lv === '1'.repeat(15) + '2'.repeat(10) + '3'.repeat(5));

@@ -10,7 +10,7 @@
 :root{--bg:#14303f;--bg2:#1f4a5e;--parch:#f4e8cc;--paper:#fffaf0;--ink:#3a2a1a;--ink2:#6b5640;--line:#c9b285;--accent:#9c4a24;--gold:#c08a1e;
   --ok:#2f7a4a;--okbg:#e3efdc;--bad:#a23b2f;--badbg:#f6e0da;--sea:#a9c9cc;--land:#efe2c2}
 *{box-sizing:border-box;min-width:0}
-html{background:#14303f}
+html{background:#14303f;touch-action:manipulation} /* без масштабирования двойным касанием */
 html,body{margin:0;min-height:100%}
 body{background:radial-gradient(ellipse at top,var(--bg2),var(--bg) 70%);background-attachment:fixed;color:var(--ink);
   font:17px/1.5 'PT Serif',Georgia,serif;-webkit-tap-highlight-color:transparent}
