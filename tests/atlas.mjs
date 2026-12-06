@@ -42,6 +42,11 @@ for (const pr of PROFILES) {
   await p.goto(BASE + 'atlas.html', { waitUntil: 'load' });
   await p.waitForFunction(() => window.__atlas && window.__atlas.ready, null, { timeout: 30000 });
   ok(`${pr.name}: атлас загрузился`, await p.isVisible('#goTrain'));
+  const sc0 = await p.evaluate(async () => { const b = document.getElementById('goOlymp'); b.scrollIntoView({ block: 'center' }); await new Promise(r => setTimeout(r, 300));
+    const a = scrollY; window.scrollTo(0, 99999); await new Promise(r => setTimeout(r, 300)); const c = scrollY; window.scrollTo(0, 0);
+    const cs = getComputedStyle(document.documentElement), bs = getComputedStyle(document.body);
+    return { a, c, h: document.documentElement.scrollHeight, ih: innerHeight, se: document.scrollingElement && document.scrollingElement.tagName, ov: cs.overflow + '/' + bs.overflow, bst: document.body.scrollTop }; });
+  console.log('  диагностика прокрутки при загрузке:', JSON.stringify(sc0));
   await p.screenshot({ path: path.join(OUT, `1-меню-${pr.name}.png`) });
 
   // все цели находятся касанием в свою точку (проверка геометрии и логики попадания) — один раз, на первом профиле
