@@ -91,10 +91,10 @@ for (const pr of PROFILES) {
   const res = await p.textContent('#resbox');
   const got = +(res.match(/(\d+)\s*из\s*\d+\s*баллов/) || [])[1];
   ok(`${pr.name}: тренировка завершена, баллы посчитаны верно`, /Тренировка окончена/.test(res) && got === expected, `ожидалось ${expected}, на экране ${got}, найдено на карте ${mapDone}`);
-  await p.screenshot({ path: path.join(OUT, `3-итоги-${pr.name}.png`), fullPage: true });
+  await p.screenshot({ path: path.join(OUT, `3-итоги-${pr.name}.png`), fullPage: ENGINE !== 'webkit' }); // в WebKit снимок во всю длину сбивает прокрутку
 
   // ---------- олимпиада ----------
-  await p.click('#menu'); await p.click('#goOlymp');
+  await p.click('#menu'); await p.evaluate(() => document.getElementById('goOlymp').scrollIntoView({ block: 'center' })); await p.click('#goOlymp');
   ok(`${pr.name}: олимпиада — таймер идёт`, /⏱ 4[45]:/.test(await p.textContent('#timer')));
   const lv = await p.evaluate(() => window.__atlas.G.list.map(q => q.lvl).join(''));
   ok(`${pr.name}: олимпиада — 30 вопросов 15/10/5`, lv === '1'.repeat(15) + '2'.repeat(10) + '3'.repeat(5));
@@ -116,7 +116,7 @@ for (const pr of PROFILES) {
   }
 
   // ---------- плавность карты ----------
-  await p.click('#menu'); await p.click('#goTrain');
+  await p.click('#menu'); await p.evaluate(() => document.getElementById('goTrain').scrollIntoView({ block: 'center' })); await p.click('#goTrain');
   const cr = await p.locator('#cv').boundingBox();
   if (cr && cr.height > 50) {
     const perf = await p.evaluate(() => new Promise(done => {
