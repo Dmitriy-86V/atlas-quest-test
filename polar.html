@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Широта по Полярной звезде</title>
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Philosopher:wght@400;700&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
+<!-- Небо: каталог звёзд HYG (через d3-celestial, BSD), пересчитан на 1492 год — см. polar/build_sky.py -->
+<style>
+:root{--parch:#f4e8cc;--paper:#fffaf0;--ink:#3a2a1a;--ink2:#6b5640;--line:#c9b285;--accent:#9c4a24;--ok:#2f7a4a;--okbg:#e3efdc;--bad:#a23b2f;--badbg:#f6e0da}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#050a18;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent;font:17px/1.45 'PT Serif',Georgia,serif;color:var(--ink)}
+canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.top{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));display:flex;gap:8px;align-items:center;pointer-events:none}
+.top>*{pointer-events:auto}
+.top a,.top button,.top .stage{white-space:nowrap}
+.top a,.top button{font:700 15px 'Philosopher',serif;color:#f4e8cc;background:rgba(5,10,24,.6);border:1px solid rgba(244,232,204,.35);border-radius:20px;padding:8px 14px;min-height:40px;text-decoration:none;cursor:pointer}
+.top .sp{flex:1}
+.top .stage{font:700 15px 'Philosopher',serif;color:#f4e8cc;background:rgba(5,10,24,.6);border-radius:20px;padding:8px 14px}
+#panel{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(560px,50vw);max-height:56vh;overflow:auto;
+  background:rgba(244,232,204,.96);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#panel .who{display:flex;gap:10px;align-items:flex-start}
+#panel .who img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex:none}
+#panel .who b{font-family:'Philosopher',serif;color:var(--accent)}
+#panel p{margin:0 0 6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.btn{font:700 16px 'Philosopher',serif;background:var(--accent);color:#fff8ec;border:0;border-radius:10px;padding:8px 16px;min-height:44px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.btn.opt{background:var(--paper);color:var(--ink);border:1.5px solid var(--line);min-width:72px}
+.btn.opt.r{background:var(--okbg);border-color:var(--ok)}.btn.opt.w{background:var(--badbg);border-color:var(--bad)}
+.say{padding:6px 10px;border-radius:8px;margin-top:6px;font-size:16px}.say.ok{background:var(--okbg)}.say.bad{background:var(--badbg)}
+.facts{margin:6px 0 0;padding-left:1.1em}.facts li{margin:3px 0}
+.eq{font:700 20px 'Philosopher',serif;color:var(--accent)}
+@media (max-width:480px){.top .stage{display:none}.top a,.top button{padding:8px 10px;font-size:14px}}
+@media (max-width:700px) and (orientation:portrait){#panel{left:10px;right:10px;width:auto;max-height:46vh}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="top"><a href="index.html">← В игру</a><span class="sp"></span><span class="stage" id="stg"></span><button id="snd" aria-label="Звук">Звук: выкл</button><button id="hint">Подсказка</button></div>
+<div id="panel"><p>Готовлю звёздное небо…</p></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), panel = $('panel');
+const R2D = 180 / Math.PI, D2R = Math.PI / 180;
+const SW = 1536, SH = 1024, HZ = 498, S = 630;     // сцена, строка горизонта на картинке палубы, масштаб неба (≈11 px на градус)
+const deck = new Image(); deck.src = 'img/polar-deck.webp';
+let deckF = null;   // палуба с растворённым верхним краем — для портрета, где над картинкой ещё видно небо
+deck.onload = () => { const c = document.createElement('canvas'); c.width = SW; c.height = SH; const x = c.getContext('2d'); x.drawImage(deck, 0, 0, SW, SH);
+  const g = x.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(260 / SH, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,1)'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, SW, SH);
+  x.globalCompositeOperation = 'source-over'; deckF = c; };
+const quad = new Image(); quad.src = 'img/polar-quadrant.webp';
+const Q_PIN = [120, 160], Q_R = 1000, Q_BAND = [918, 990], Q_SC = 0.34;  // ось отвеса, радиус дуги и полоса шкалы на картинке квадранта
+let SKY, R, ri = 0, ph = 'load', t0 = performance.now();
+let lst = 0, az0 = 0, H = 10, misses = 0, hintOn = false, trail = null, solved = {}, reading = 0, gold = 0;
+
+/* ---------- экран и сцена ---------- */
+let W = 0, Hh = 0, DPR = 1, sc = 1, ox = 0, oy = 0;
+function fit() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; Hh = innerHeight; cv.width = W * DPR; cv.height = Hh * DPR;
+  const portrait = Hh > W;
+  sc = portrait ? W / SW * 1.6 : Math.max(W / SW, Hh / SH);   // в портрете крупнее: видна середина неба
+  ox = (W - SW * sc) / 2; oy = Math.min(0, Hh - SH * sc) * (portrait ? .15 : 0);     // обрезаем низ палубы, а не небо
+  if (portrait) oy = Hh * .5 - HZ * sc;   // горизонт посередине экрана, ниже — панель штурмана
+}
+addEventListener('resize', fit); fit();
+const toScr = (x, y) => [ox + x * sc, oy + y * sc], toStage = (x, y) => [(x - ox) / sc, (y - oy) / sc];
+
+/* ---------- небо: экваториальные -> горизонтальные -> стереографическая проекция с центром на горизонте ---------- */
+let V = [];   // единичные векторы звёзд
+function prep() { V = SKY.stars.map(([ra, de, m, bv]) => { const a = ra * D2R, d = de * D2R; return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d), m, bv]; }); }
+function altaz(x, y, z, L, lat) { // L — местное звёздное время, градусы
+  const l = L * D2R, ph = lat * D2R, cl = Math.cos(l), sl = Math.sin(l);
+  const hx = x * cl + y * sl, hy = -x * sl + y * cl;           // часовой угол: H = L - RA
+  const sa = z * Math.sin(ph) + hx * Math.cos(ph);
+  const n = z * Math.cos(ph) - hx * Math.sin(ph), e = hy;          // на север и (минус) на восток
+  return [Math.asin(Math.max(-1, Math.min(1, sa))) * R2D, Math.atan2(e, n) * R2D];
+}
+function radec(ra, de) { const a = ra * D2R, d = de * D2R; return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; }
+function proj(alt, az) { // -> координаты сцены или null
+  let d = ((az - az0 + 540) % 360) - 180; if (Math.abs(d) > 95 || alt < -2) return null;
+  const a = alt * D2R, dz = d * D2R, k = 2 / (1 + Math.cos(a) * Math.cos(dz));
+  return [SW / 2 + k * Math.cos(a) * Math.sin(dz) * S, HZ - k * Math.sin(a) * S];
+}
+const altOfY = y => 2 * Math.atan((HZ - y) / S / 2) * R2D;          // высота по строке сцены на центральной вертикали
+const starPos = (ra, de) => { const v = radec(ra, de), [al, az] = altaz(v[0], v[1], v[2], lst, R.lat); return {al, az, p: proj(al, az)}; };
+function bvColor(bv) { return bv < 0 ? '#cfdcff' : bv < .4 ? '#f2f4ff' : bv < .8 ? '#fff3dc' : bv < 1.2 ? '#ffe0b0' : '#ffc89a'; }
+
+/* ---------- рисование ---------- */
+function drawSky(now) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const [, hy] = toScr(0, HZ), g = ctx.createLinearGradient(0, oy, 0, hy);
+  g.addColorStop(0, '#03060f'); g.addColorStop(.7, '#0a1430'); g.addColorStop(1, R.id === 'gomera' ? '#24345c' : '#121f40');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, hy + 2);
+  if (R.id === 'gomera') { // предрассветное зарево на востоке (справа)
+    const e = proj(0, 75); if (e) { const [x, y] = toScr(...e), rg = ctx.createRadialGradient(x, y, 0, x, y, 420 * sc); rg.addColorStop(0, 'rgba(90,110,160,.35)'); rg.addColorStop(1, 'rgba(90,110,160,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, hy); }
+  }
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * ox, DPR * oy);
+  for (let i = 0; i < V.length; i++) {
+    const s = V[i], [al, az] = altaz(s[0], s[1], s[2], lst, R.lat); if (al < 0) continue;
+    const p = proj(al, az); if (!p) continue;
+    const ext = Math.max(0, 1 - Math.exp(-0.25 / Math.max(Math.sin((al + 1) * D2R), .05)) * 1.15);  // у горизонта звёзды тусклее
+    const r = Math.max(.7, 3.1 - .52 * s[3]), tw = .85 + .15 * Math.sin(now / 300 + i * 1.7);
+    ctx.globalAlpha = Math.min(1, Math.max(.15, (1.25 - s[3] * .17) * tw * (1 - ext * .6)));
+    ctx.fillStyle = bvColor(s[4]); ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 2 * Math.PI); ctx.fill();
+    if (s[3] < 2.2) { ctx.globalAlpha *= .25; ctx.beginPath(); ctx.arc(p[0], p[1], r * 2.6, 0, 2 * Math.PI); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+function lineSet(id, color, w) {
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath();
+  for (const seg of SKY.lines[id]) { let first = true; for (const [ra, de] of seg) { const s = starPos(ra, de); if (!s.p || s.al < 0) { first = true; continue; } first ? ctx.moveTo(...s.p) : ctx.lineTo(...s.p); first = false; } }
+  ctx.stroke();
+}
+function ring(p, r, color, w = 2.5) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 2 * Math.PI); ctx.stroke(); }
+function drawHints(now) {
+  const N = SKY.named;
+  if (hintOn && (ph === 'find')) {
+    lineSet('UMa', 'rgba(255,214,140,.55)', 2); lineSet('UMi', 'rgba(160,200,255,.45)', 1.6);
+    const a = starPos(...N.merak), b = starPos(...N.dubhe);
+    if (a.p && b.p) { // указатель: от Мерака через Дубхе, пять расстояний
+      const k = Math.min(1, ((now - hintOn) / 2200)) * 5.3, dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1];
+      ctx.setLineDash([10, 8]); ctx.strokeStyle = 'rgba(255,230,170,.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(...a.p); ctx.lineTo(a.p[0] + dx * (1 + k), a.p[1] + dy * (1 + k)); ctx.stroke(); ctx.setLineDash([]);
+      for (let i = 1; i <= Math.floor(k); i++) { ctx.fillStyle = 'rgba(255,230,170,.9)'; ctx.beginPath(); ctx.arc(a.p[0] + dx * (1 + i), a.p[1] + dy * (1 + i), 3.5, 0, 2 * Math.PI); ctx.fill(); }
+      ring(a.p, 12, 'rgba(255,214,140,.9)', 2); ring(b.p, 12, 'rgba(255,214,140,.9)', 2);
+    }
+  }
+  if (trail) { ctx.strokeStyle = 'rgba(255,140,120,.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]); ctx.beginPath(); trail.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.stroke(); ctx.setLineDash([]); }
+  const P = starPos(...N.polaris);
+  if (ph !== 'find' && P.p) ring(P.p, 16 + 3 * Math.sin(now / 250), 'rgba(140,230,170,.9)');
+  if (ph === 'corr') { lineSet('UMi', 'rgba(160,200,255,.7)', 2); for (const k of ['kochab', 'pherkad']) { const s = starPos(...N[k]); if (s.p) ring(s.p, 13, 'rgba(160,200,255,.95)', 2); } }
+  if (ph === 'aim') { // визир: точка неба, куда смотрит квадрант
+    const c = proj(H, R.polarisAz); if (c) { ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c[0], c[1], 22, 0, 2 * Math.PI); ctx.moveTo(c[0] - 34, c[1]); ctx.lineTo(c[0] - 12, c[1]); ctx.moveTo(c[0] + 12, c[1]); ctx.lineTo(c[0] + 34, c[1]); ctx.moveTo(c[0], c[1] - 34); ctx.lineTo(c[0], c[1] - 12); ctx.moveTo(c[0], c[1] + 12); ctx.lineTo(c[0], c[1] + 34); ctx.stroke(); }
+  }
+}
+// квадрант: картинка отражена (ось отвеса справа вверху), наклон = высота визира; отвес висит отвесно и пересекает шкалу
+function quadPose() { return {x: 160 + Q_R * Q_SC, y: 380, a: H}; }   // ось отвеса в координатах сцены
+function drawQuadrant(x, y, a, scale, zoomView) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-a * D2R); ctx.scale(-scale, scale); ctx.translate(-Q_PIN[0], -Q_PIN[1]);
+  if (quad.complete && quad.naturalWidth) ctx.drawImage(quad, 0, 0);
+  // шкала: 0° у вертикального края, 90° у края с визирами
+  ctx.strokeStyle = '#2a1a0c'; ctx.fillStyle = '#2a1a0c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let d = 0; d <= 90; d++) {
+    const t = (90 - d) * D2R, len = d % 10 === 0 ? 46 : d % 5 === 0 ? 32 : 18, r1 = Q_BAND[1] - 6, r0 = r1 - len;
+    ctx.lineWidth = d % 5 === 0 ? 4 : 2.2; ctx.beginPath();
+    ctx.moveTo(Q_PIN[0] + r0 * Math.cos(t), Q_PIN[1] + r0 * Math.sin(t)); ctx.lineTo(Q_PIN[0] + r1 * Math.cos(t), Q_PIN[1] + r1 * Math.sin(t)); ctx.stroke();
+    if (d % 10 === 0 && d > 0 && d < 90) { // подписи — светлые, на дереве у самой дуги
+      ctx.save(); const rl = Q_BAND[0] - 42; ctx.translate(Q_PIN[0] + rl * Math.cos(t), Q_PIN[1] + rl * Math.sin(t)); ctx.scale(-1, 1); ctx.rotate(t - Math.PI / 2);
+      ctx.font = '700 54px PT Serif,Georgia,serif'; ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(30,15,5,.85)'; ctx.strokeText(String(d), 0, 0); ctx.fillStyle = '#f6e3b4'; ctx.fillText(String(d), 0, 0); ctx.restore();
+      ctx.strokeStyle = '#2a1a0c'; ctx.fillStyle = '#2a1a0c'; }
+  }
+  ctx.restore();
+  // отвес
+  const L = (Q_R + 60) * scale; ctx.strokeStyle = '#e9e2cf'; ctx.lineWidth = zoomView ? 2 : 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + L); ctx.stroke();
+  ctx.fillStyle = '#b08a3a'; ctx.beginPath(); ctx.moveTo(x - 9, y + L); ctx.lineTo(x + 9, y + L); ctx.lineTo(x, y + L + 22); ctx.closePath(); ctx.fill();
+}
+function drawZoom(now) { // увеличенная шкала у отвеса для шага «прочитай»
+  const cx = 470, cy = 300, k = 2.2;
+  ctx.save(); ctx.fillStyle = '#081024'; ctx.strokeStyle = '#c9b285'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - 330, cy - 250, 660, 500, 26) : ctx.rect(cx - 330, cy - 250, 660, 500); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.rect(cx - 326, cy - 246, 652, 492); ctx.clip();
+  // кадр: точка пересечения отвеса со шкалой в центре
+  const r = (Q_BAND[0] + Q_BAND[1]) / 2, px = cx, py = cy - r * Q_SC * k;
+  drawQuadrant(px, py, reading, Q_SC * k, true);
+  ctx.restore();
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!SKY) return;
+  const t = (now - t0) / 1000;
+  if (ph === 'find' && !hintOn) lst = R.lst + 30 * Math.sin(t * 2 * Math.PI / 22);
+  else if (ph === 'find') lst += (R.lst - lst) * .06;   // с подсказкой небо замирает, ковш на виду
+  else if (ease) { const k = Math.min(1, (now - ease.t) / 1200), e = 1 - (1 - k) ** 3; lst = ease.from + (R.lst - ease.from) * e; if (k >= 1) ease = null; }
+  drawSky(now);
+  ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * ox, DPR * oy);
+  drawHints(now);
+  if (oy > 4 && deckF) ctx.drawImage(deckF, 0, 0); else if (deck.complete && deck.naturalWidth) ctx.drawImage(deck, 0, 0, SW, SH);
+  if (['aim', 'read', 'corr'].includes(ph)) { const q = quadPose(); drawQuadrant(q.x, q.y, ph === 'aim' ? H : reading, Q_SC, false); }
+  if (ph === 'read') drawZoom(now);
+  if (ph === 'aim') drawInset();
+}
+function drawInset() { // окошко визира: небо вокруг прицела, увеличенное в 4 раза
+  const vr = Math.min(SW, (W - ox) / sc), vt = Math.max(0, -oy / sc), top = 60 / sc;   // правый верхний угол видимой части
+  const rad = Math.min(120, 70 / sc), cx = vr - rad - 20 / sc, cy = vt + top + rad + 10 / sc, z = 4, c = proj(H, R.polarisAz); if (!c) return;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 2 * Math.PI); ctx.fillStyle = '#040814'; ctx.fill(); ctx.clip();
+  for (let i = 0; i < V.length; i++) { const s = V[i], [al, az] = altaz(s[0], s[1], s[2], lst, R.lat); if (Math.abs(al - H) > 5) continue; const p = proj(al, az); if (!p) continue;
+    const x = cx + (p[0] - c[0]) * z, y = cy + (p[1] - c[1]) * z; if (Math.hypot(x - cx, y - cy) > rad) continue;
+    ctx.fillStyle = bvColor(s[4]); ctx.beginPath(); ctx.arc(x, y, Math.max(1.2, 5 - .8 * s[3]), 0, 2 * Math.PI); ctx.fill(); }
+  ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - rad, cy); ctx.lineTo(cx + rad, cy); ctx.moveTo(cx, cy - rad); ctx.lineTo(cx, cy + rad); ctx.stroke();
+  ctx.restore(); ring([cx, cy], rad, '#c9b285', 4);
+  ctx.fillStyle = '#f4e8cc'; ctx.font = '700 22px Philosopher,serif'; ctx.textAlign = 'center'; ctx.fillText('В визире', cx, cy + rad + 28);
+}
+let ease = null;
+requestAnimationFrame(frame);
+
+/* ---------- ввод ---------- */
+let drag = null;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drag = {x: e.clientX, y: e.clientY, az: az0, H, moved: false, t: performance.now()}; audioOn(); });
+cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 9) drag.moved = true; if (!drag.moved) return;
+  if (ph === 'aim') { H = Math.max(0, Math.min(80, drag.H - dy / sc / (S * D2R))); return; }
+  if (ph === 'find') az0 = Math.max(-55, Math.min(55, drag.az - dx / sc / (S * D2R))); });
+cv.addEventListener('pointerup', e => { if (drag && !drag.moved) tap(...toStage(e.clientX, e.clientY)); drag = null; });
+cv.addEventListener('wheel', e => { if (ph === 'aim') { e.preventDefault(); H = Math.max(0, Math.min(80, H - e.deltaY * .01)); } }, {passive: false});
+function tap(x, y) {
+  if (ph !== 'find') return;
+  let best = null, bd = 1e9;
+  for (let i = 0; i < V.length; i++) { const s = V[i]; if (s[3] > 4.2) continue; const [al, az] = altaz(s[0], s[1], s[2], lst, R.lat); if (al < 0) continue; const p = proj(al, az); if (!p || p[1] > HZ) continue; const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = i; } }
+  const P = starPos(...SKY.named.polaris);
+  if (P.p && Math.hypot(P.p[0] - x, P.p[1] - y) < 34) return found();
+  misses++;
+  if (best != null && bd < 40) { // путь этой звезды за «ночь»
+    const s = V[best]; trail = []; for (let k = -40; k <= 40; k += 2) { const [al, az] = altaz(s[0], s[1], s[2], R.lst + k, R.lat); const p = proj(al, az); if (p && al > 0) trail.push(p); }
+    say('bad', 'Эта звезда за ночь проходит большой путь по небу — видишь её дорожку? А Полярная почти стоит на месте.' + (misses >= 2 ? ' Нажми «Подсказка».' : ''));
+  } else say('bad', 'Там нет яркой звезды. Ищи звезду, которая почти не движется.' + (misses >= 2 ? ' Нажми «Подсказка».' : ''));
+}
+$('hint').onclick = () => { audioOn(); if (ph === 'find') { hintOn = performance.now(); say('', 'Найди ковш Большой Медведицы. Две крайние звёзды ковша — Мерак и Дубхе — указывают на Полярную: продолжи линию от Мерака через Дубхе на пять таких же расстояний.'); }
+  else if (ph === 'aim') say('', `Двигай пальцем вверх и вниз, пока Полярная не окажется в центре круга визира. Сейчас визир ${H < R.polarisAlt ? 'ниже' : 'выше'} звезды.`);
+  else if (ph === 'read') say('', 'Найди ближайшую крупную подпись — 10, 20 или 30 — и посчитай мелкие деления до отвеса: каждое деление — один градус.');
+  else if (ph === 'corr') say('', 'Полярная стоит выше полюса — значит, поправку надо вычесть.');
+  else if (ph === 'map') say('', 'Широта — расстояние от экватора к северу. Найди на карте линию с нужным числом градусов.'); };
+
+/* ---------- звук ---------- */
+let AC = null, sndOn = false; const snd = {};
+async function audioOn() {
+  if (AC || !window.AudioContext && !window.webkitAudioContext) return;
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); const g = AC.createGain(); g.gain.value = 0; g.connect(AC.destination); snd.g = g;
+    for (const [n, v] of [['helm-amb-sea', .55], ['helm-amb-ship', .32]]) { fetch('snd/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(buf => { const s = AC.createBufferSource(), gg = AC.createGain(); gg.gain.value = v; s.buffer = buf; s.loop = true; s.connect(gg); gg.connect(g); s.start(); }).catch(() => {}); }
+    setSnd(true); } catch (e) {}
+}
+function setSnd(on) { sndOn = on; if (snd.g) snd.g.gain.setTargetAtTime(on ? 1 : 0, AC.currentTime, .3); $('snd').textContent = 'Звук: ' + (on ? 'вкл' : 'выкл'); }
+$('snd').onclick = () => { if (!AC) audioOn(); else setSnd(!sndOn); };
+
+/* ---------- ход игры ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function show(html) { panel.innerHTML = `<div class="who"><img src="img/pilot-face.jpg" alt=""><div style="flex:1"><b>Штурман</b>${html}<div id="say"></div></div></div>`; panel.scrollTop = 0; }
+function say(kind, text) { const s = $('say'); if (s) s.innerHTML = `<div class="say ${kind}">${esc(text)}</div>`; }
+const stage = () => $('stg').textContent = `Замер ${ri + 1} из ${SKY.rounds.length}`;
+function startRound(i) {
+  ri = i; R = SKY.rounds[i]; ph = 'find'; misses = 0; hintOn = false; trail = null; az0 = 0; H = 8; t0 = performance.now(); stage();
+  show(`<p><i>${esc(R.title)}.</i> ${esc(R.where)}</p><p>«Юнга, на какой мы широте? Это скажет Полярная звезда. Все звёзды за ночь медленно кружат по небу, и только она почти стоит на месте. <b>Найди её и коснись.</b>»</p>
+    <p class="muted" style="font-size:14px;color:var(--ink2)">Небо можно двигать пальцем влево и вправо.</p>`);
+}
+function found() {
+  ph = 'aim'; trail = null; ease = {from: lst, t: performance.now()}; H = Math.max(4, Math.round(R.polarisAlt - 9));
+  show(`<p class="say ok">Верно! Это Полярная.</p><p>«Теперь измерим, как высоко она над горизонтом. Наведи квадрант: двигай пальцем вверх-вниз, пока Полярная не встанет в центр визира. Отвес покажет градусы.»</p>
+    <div class="acts"><button class="btn ghost" id="dn" aria-label="Опустить">▼</button><button class="btn ghost" id="up" aria-label="Поднять">▲</button><button class="btn" id="meas">Замерить</button></div>`);
+  $('up').onclick = () => H = Math.min(80, H + .5); $('dn').onclick = () => H = Math.max(0, H - .5);
+  $('meas').onclick = measure;
+}
+function measure() {
+  const d = H - R.polarisAlt;
+  if (Math.abs(d) > 2) return say('bad', `Звезда не в визире: ${d < 0 ? 'подними' : 'опусти'} квадрант${Math.abs(d) > 6 ? '' : ' ещё немного'}.`);
+  reading = Math.round(H); ph = 'read';
+  const opts = [...new Set([reading, reading + 5, reading - 5, reading + 10].filter(v => v > 0 && v < 90))].sort(() => Math.random() - .5);
+  show(`<p>«Держи квадрант ровно! Посмотри, где отвес пересекает шкалу. <b>Сколько градусов?</b>»</p><div class="acts">${opts.map(v => `<button class="btn opt" data-v="${v}">${v}°</button>`).join('')}</div>`);
+  panel.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+    if (+b.dataset.v !== reading) { b.classList.add('w'); return say('bad', 'Не совсем. Найди ближайшую подпись и посчитай мелкие деления — каждое один градус.'); }
+    b.classList.add('r'); correction();
+  });
+}
+function correction() {
+  ph = 'corr'; const c = Math.round(R.corr), lat = reading - c;
+  const opts = [...new Set([lat, reading + c, reading, reading - 2 * c - 1])].sort(() => Math.random() - .5);
+  show(`<p class="say ok">Высота Полярной — ${reading}°.</p><p>«Но в наше время Полярная стоит не точно над полюсом, а немного в стороне и за ночь описывает вокруг него маленький круг. Где она сейчас — подскажут <b>Стражи</b>, две яркие звезды Малой Медведицы (на небе они в синих кружках). Сейчас Полярная <b>выше полюса на ${c}°</b>. <b>Так какая у нас широта?</b>»</p>
+    <div class="acts">${opts.map(v => `<button class="btn opt" data-v="${v}">${v}°</button>`).join('')}</div>`);
+  panel.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+    if (+b.dataset.v !== lat) { b.classList.add('w'); return say('bad', 'Полярная выше полюса — значит, поправку нужно вычесть из высоты.'); }
+    b.classList.add('r'); mapStep(lat);
+  });
+}
+/* карта: та же проекция и контуры, что в атласе (atlas/map.json); широта читается по горизонтальным параллелям */
+let MAPD = null;
+function ne1(lon, lat) { const l = lon * D2R, p = lat * D2R, p2 = p * p, p4 = p2 * p2;
+  return [l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))), -p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))]; }
+function latOfY(y) { let a = -90, b = 90; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; ne1(0, m)[1] > y ? a = m : b = m; } return (a + b) / 2; }
+async function mapStep(lat) {
+  ph = 'map';
+  show(`<p class="say ok">Широта — ${lat}° северной широты.</p><p>«Отметь на карте, на какой параллели сейчас наш корабль: коснись карты на нужной широте.»</p><canvas id="mp" style="width:100%;aspect-ratio:1.9;display:block;border-radius:10px;margin-top:6px;touch-action:none"></canvas>`);
+  if (!MAPD) try { MAPD = await (await fetch('atlas/map.json')).json(); } catch (e) { MAPD = {base: {land: []}}; }
+  const c = $('mp'), b0 = ne1(-95, 48), b1 = ne1(5, -2), cx = c.getContext('2d');
+  const draw = mark => { const w = c.clientWidth, h = c.clientHeight, d = Math.min(devicePixelRatio || 1, 2); c.width = w * d; c.height = h * d;
+    const sx = w / (b1[0] - b0[0]), sy = h / (b1[1] - b0[1]); cx.setTransform(d, 0, 0, d, 0, 0); cx.fillStyle = '#a9c9cc'; cx.fillRect(0, 0, w, h);
+    cx.setTransform(d * sx, 0, 0, d * sy, -b0[0] * sx * d, -b0[1] * sy * d); cx.fillStyle = '#efe2c2'; cx.beginPath();
+    for (const cn of MAPD.base.land) for (const r of cn) { cx.moveTo(r[0] / 1e4, r[1] / 1e4); for (let i = 2; i < r.length; i += 2) cx.lineTo(r[i] / 1e4, r[i + 1] / 1e4); cx.closePath(); } cx.fill('evenodd');
+    cx.setTransform(d, 0, 0, d, 0, 0); cx.font = '12px PT Serif,serif'; cx.textBaseline = 'middle';
+    for (let L = 0; L <= 45; L += 5) { const y = (ne1(0, L)[1] - b0[1]) * sy; cx.strokeStyle = L % 10 ? 'rgba(40,80,95,.35)' : 'rgba(40,80,95,.75)'; cx.lineWidth = L % 10 ? .8 : 1.3; cx.beginPath(); cx.moveTo(0, y); cx.lineTo(w, y); cx.stroke(); if (L % 10 === 0) { cx.fillStyle = '#1d3d4a'; cx.fillText(L + '°', 4, y - 8); } }
+    if (mark) { const y = (ne1(0, mark.lat)[1] - b0[1]) * sy, x = (ne1(mark.lon, mark.lat)[0] - b0[0]) * sx;
+      cx.strokeStyle = mark.ok ? '#2f7a4a' : '#a23b2f'; cx.lineWidth = 2; cx.setLineDash(mark.ok ? [6, 5] : []); cx.beginPath(); cx.moveTo(0, y); cx.lineTo(w, y); cx.stroke(); cx.setLineDash([]);
+      if (mark.ok) { const g = ne1(-17.2, 28.1), s = ne1(-74.5, 24.05); cx.strokeStyle = '#9c4a24'; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo((g[0] - b0[0]) * sx, (g[1] - b0[1]) * sy); cx.lineTo(x, y); cx.stroke();
+        cx.fillStyle = '#9c4a24'; cx.beginPath(); cx.arc(x, y, 6, 0, 7); cx.fill(); } } };
+  draw(null);
+  c.onclick = e => { const r = c.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * (b1[1] - b0[1]) + b0[1], L = latOfY(y), ok = Math.abs(L - lat) <= 2;
+    draw({lat: ok ? lat : L, lon: R.id === 'gomera' ? -24 : -73.5, ok});
+    if (!ok) return say('bad', `Ты отметила ${Math.round(L)}°. Нам нужно ${lat}° — ${L < lat ? 'выше, ближе к северу' : 'ниже, ближе к экватору'}.`);
+    c.onclick = null; done(lat); };
+}
+function done(lat) {
+  solved[R.id] = true; ph = 'done'; gold += 5;
+  const last = ri + 1 >= SKY.rounds.length;
+  const txt = R.id === 'gomera'
+    ? ['От Канарских островов Колумб повёл корабли почти точно на запад — вдоль одной параллели, около 28° северной широты. Так проще не сбиться: каждую ночь штурман проверял высоту Полярной.', 'Курс поменяли только 7 октября: за стаями птиц, летевших на юго-запад.']
+    : ['Около двух часов ночи 12 октября матрос «Пинты» Родриго де Триана первым увидел землю. Это был остров в группе Багамских островов — Колумб назвал его Сан-Сальвадор.', 'Остров лежит примерно на 24° северной широты — на 4° южнее Канар.'];
+  show(`<p class="say ok">Наш корабль на ${lat}° северной широты.</p><ul class="facts">${txt.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    <div class="acts"><button class="btn" id="nx">${last ? 'Итог' : 'Следующий замер'}</button></div>`);
+  $('nx').onclick = () => last ? final() : startRound(ri + 1);
+}
+function final() {
+  ph = 'final'; $('stg').textContent = 'Итог';
+  show(`<h3 style="margin:2px 0 6px;font-family:Philosopher,serif">Широта по Полярной звезде</h3><ul class="facts">
+    <li>Полярная звезда находится почти над Северным полюсом мира. Поэтому за ночь она почти не сдвигается, а остальные звёзды кружат вокруг неё.</li>
+    <li><b>Высота Полярной над горизонтом равна широте места.</b> На экваторе она у самого горизонта, на Северном полюсе — прямо над головой. В Астане (51° северной широты) она стоит на высоте около 51°.</li>
+    <li>В 1492 году Полярная была в 3,5° от полюса мира, и штурманы вносили поправку по «Стражам» Малой Медведицы. Сейчас она гораздо ближе к полюсу — меньше чем на 1°.</li>
+    <li>Квадрант — четверть круга со шкалой от 0 до 90°, двумя визирами и отвесом. На борту у Колумба были квадрант и астролябия.</li>
+    <li>В Южном полушарии Полярной не видно: там моряки искали Южный Крест.</li></ul>
+    <p class="say ok">В игре за это задание будут золото и карточка в журнал.</p>
+    <div class="acts"><button class="btn" id="again">Ещё раз</button><a class="btn ghost" href="index.html" style="text-decoration:none">В игру</a></div>`);
+  $('again').onclick = () => startRound(0);
+}
+
+/* ---------- загрузка ---------- */
+fetch('polar/sky.json').then(r => r.json()).then(d => { SKY = d; prep(); startRound(0); })
+  .catch(e => panel.innerHTML = '<p>Не удалось загрузить небо. Проверьте интернет и обновите страницу.</p>');
+window.__polar = {get ph() { return ph }, get R() { return R }, get H() { return H }, set H(v) { H = v }, get lst() { return lst },
+  polarisClient() { const P = starPos(...SKY.named.polaris); return P.p && toScr(...P.p); },
+  starClient(i) { const s = V[i], [al, az] = altaz(s[0], s[1], s[2], lst, R.lat), p = proj(al, az); return p && al > 0 && p[1] < HZ ? toScr(...p) : null; },
+  get nStars() { return V.length }, get mag() { return V.map(v => v[3]) }, latY(lat) { const c = $('mp'), r = c.getBoundingClientRect(), b0 = ne1(-95, 48), b1 = ne1(5, -2); return r.top + (ne1(0, lat)[1] - b0[1]) / (b1[1] - b0[1]) * r.height; }};
+}
+</script>
+</body>
+</html>

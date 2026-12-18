@@ -1,0 +1,37 @@
+# Автопроверка мини-игры «Широта по Полярной звезде» (polar.html). Выкладка на тестовый сайт — только после зелёной проверки.
+name: Проверка Широты
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, polar-check]
+    paths: ['polar.html', 'polar/**', 'img/polar-*', 'tests/polar.mjs', '.github/workflows/polar.yml']
+concurrency:
+  group: polar-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  polar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chrome, webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm i --no-save playwright@1.48.2
+      - name: Браузер
+        run: |
+          if [ "${{ matrix.engine }}" = "chrome" ]; then npx playwright install --with-deps chrome; else npx playwright install --with-deps ${{ matrix.engine }}; fi
+      - name: Широта
+        run: |
+          python3 -m http.server 8080 >/dev/null 2>&1 &
+          sleep 2
+          node tests/polar.mjs ${{ matrix.engine }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: polar-${{ matrix.engine }}
+          path: out/polar-${{ matrix.engine }}
