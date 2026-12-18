@@ -158,7 +158,7 @@ for (const pr of PROFILES) {
   ok('страница главы: лучший итог виден в меню', /лучший итог: \d+ из \d+/.test(await p.textContent('#pages')));
   // в игре пройдена только глава 1: открыты страницы 1–2, остальные закрыты; ссылка на закрытую не открывает её
   await p.evaluate(() => localStorage.setItem('atlasQuest_v1', JSON.stringify({ introSeen: true, player: { name: 'Тест', ship: 'Чайка', color: 'red' }, gold: 0,
-    ch: { c1: { done: true, idx: 0, answers: {} } }, journal: [], revealed: [], seenVer: '1.18' })));
+    ch: { c1: { done: true, idx: 0, answers: {} } }, journal: [], revealed: [], seenVer: '1.19' })));
   await p.goto(BASE + 'atlas.html'); await p.waitForFunction(() => window.__atlas && window.__atlas.ready);
   const btns = await p.evaluate(() => [...document.querySelectorAll('#pages [data-page]')].map(b => b.dataset.page).join(','));
   ok('страницы глав открываются вместе с главами игры', btns === 'c1,c2', btns);
