@@ -105,6 +105,8 @@ input[type=text]{width:100%;font:inherit;padding:12px;border:1.5px solid var(--l
 .maplabel{font-family:'PT Serif',serif;font-style:italic;font-size:12px;fill:#2c4a55}
 .chapter{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);margin:8px 0}
 .chapter.locked{opacity:.55}
+.chapter .atl{display:inline-block;margin-top:4px;padding:6px 0;font-size:14px;font-weight:700;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.atlascard .btn{display:inline-block;text-decoration:none}
 .chapter .num{font-family:'Philosopher',serif;font-weight:700;font-size:22px;width:36px;height:36px;border-radius:50%;
   background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
 .chapter.locked .num{background:#9b8d73}
@@ -3867,8 +3869,11 @@ function renderRegister(){
   };
 }
 
+/* «Атлас Альвареса» (atlas.html) — отдельная страница с вопросами по современной географии; его итоги хранятся отдельно */
+function atlasPagesDone(){ try{ return JSON.parse(localStorage.getItem('alvarez-atlas-pages') || '{}') || {}; }catch(e){ return {}; } }
 function renderHub(){
   ensureYard();
+  const atlasPages = atlasPagesDone();
   showScene('port-day');
   setSpeaker(null);
   app.innerHTML = `${topbar()}
@@ -3888,9 +3893,15 @@ function renderHub(){
         const inProg = cs && !cs.done && cs.idx > 0;
         const label = done ? 'Пройти ещё раз' : (inProg ? 'Продолжить' : 'Отплыть');
         return `<div class="chapter"><div class="num">${k+1}</div><div class="info"><div class="t">${c.title}</div>
-          <div class="s">${c.sub}</div>${done ? `<div class="badge">✓ Пройдено: ${score(c)} из ${c.steps.filter(isTask).length}</div>` : ''}</div>
+          <div class="s">${c.sub}</div>${done ? `<div class="badge">✓ Пройдено: ${score(c)} из ${c.steps.filter(isTask).length}</div>` : ''}
+          <a class="atl" href="atlas.html#${c.id}">Страница атласа${atlasPages[c.id] ? ` · ${atlasPages[c.id].best} из ${atlasPages[c.id].max}` : ''}</a></div>
           <button class="btn small" data-ch="${c.id}">${label}</button></div>`;
       }).join('')}
+    </div>
+    <div class="card atlascard">
+      <h2>Атлас Альвареса</h2>
+      <p class="muted" style="font-size:15px;margin:0 0 10px">Вопросы о современном мире: моря, реки, горы, страны и Казахстан. Ответь — и найди на карте. Есть режим олимпиады.</p>
+      <a class="btn small" href="atlas.html">Открыть атлас</a>
     </div>
     <div class="card hubship">
       <div class="hs-pic">${shipView(shipCfg(), 200, 120)}</div>

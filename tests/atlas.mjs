@@ -35,6 +35,9 @@ async function press(p, sel) {
   const badQ = Q.filter(q => q.opts.length !== 5 || q.a < 0 || q.a > 4 || !q.facts.length || ![1, 2, 3].includes(q.lvl)).map(q => q.id);
   ok('данные: 5 вариантов, ответ в пределах, есть справка', badQ.length === 0, badQ.join(', '));
   const ids = new Set(Q.map(q => q.id)); ok('данные: номера вопросов не повторяются', ids.size === Q.length);
+  const short = ['c1','c2','c3','c4','c5','c6','c7','c8'].filter(c => Q.filter(q => q.ch === c).length + Q.filter(q => !q.ch).length < 10);
+  ok('данные: на каждую страницу главы набирается 10 вопросов', short.length === 0, short.join(', '));
+  ok('данные: глава указана правильно', Q.every(q => q.ch === undefined || q.ch === null || /^c[1-8]$/.test(q.ch)));
   ok('данные: на олимпиаду хватает вопросов (15/10/5)', [1, 2, 3].every((l, i) => Q.filter(q => q.lvl === l).length >= [15, 10, 5][i]));
 }
 
@@ -133,6 +136,45 @@ for (const pr of PROFILES) {
     ok(`${pr.name}: карта плавная при приближении`, perf.fps >= BUDGET, `${perf.fps.toFixed(1)} к/с, 95% кадров быстрее ${perf.p95.toFixed(0)} мс, самый долгий ${perf.longest.toFixed(0)} мс`);
   }
   ok(`${pr.name}: без ошибок на странице`, errs.length === 0, errs.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+// ---------- страницы глав и связь с игрой ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  // атлас открыт по ссылке без игры: страница главы 3 стартует сразу, вопросы — главы 3 или общие
+  await p.goto(BASE + 'atlas.html#c3'); await p.waitForFunction(() => window.__atlas && window.__atlas.ready);
+  await p.waitForFunction(() => window.__atlas.G && window.__atlas.G.page === 'c3', null, { timeout: 5000 }).catch(() => {});
+  const pg = await p.evaluate(() => { const G = window.__atlas.G; return G && { page: G.page, n: G.list.length, bad: G.list.filter(q => q.ch && q.ch !== 'c3').length, own: G.list.filter(q => q.ch === 'c3').length, ttl: document.getElementById('ttl').textContent }; });
+  ok('страница главы: ссылка atlas.html#c3 открывает страницу главы 3', pg && pg.page === 'c3' && pg.n === 10 && pg.bad === 0 && /Глава 3/.test(pg.ttl), JSON.stringify(pg));
+  for (let i = 0; i < 10; i++) {
+    const a = await p.evaluate(() => window.__atlas.G.q.a); await p.click(`.opt[data-i="${a}"]`);
+    if (await p.isVisible('#giveup')) await p.click('#giveup');
+    await p.click('#next');
+  }
+  ok('страница главы: итог «Страница атласа пройдена»', /Страница атласа пройдена/.test(await p.textContent('#resbox')));
+  await press(p, '#menu');
+  ok('страница главы: лучший итог виден в меню', /лучший итог: \d+ из \d+/.test(await p.textContent('#pages')));
+  // в игре пройдена только глава 1: открыты страницы 1–2, остальные закрыты; ссылка на закрытую не открывает её
+  await p.evaluate(() => localStorage.setItem('atlasQuest_v1', JSON.stringify({ introSeen: true, player: { name: 'Тест', ship: 'Чайка', color: 'red' }, gold: 0,
+    ch: { c1: { done: true, idx: 0, answers: {} } }, journal: [], revealed: [], seenVer: '1.18' })));
+  await p.goto(BASE + 'atlas.html'); await p.waitForFunction(() => window.__atlas && window.__atlas.ready);
+  const btns = await p.evaluate(() => [...document.querySelectorAll('#pages [data-page]')].map(b => b.dataset.page).join(','));
+  ok('страницы глав открываются вместе с главами игры', btns === 'c1,c2', btns);
+  await p.goto(BASE + 'atlas.html#c5'); await p.waitForFunction(() => window.__atlas && window.__atlas.ready); await p.waitForTimeout(300);
+  ok('закрытая страница по ссылке не открывается', await p.evaluate(() => !window.__atlas.G) && await p.isVisible('#home'));
+  // порт в игре: у открытых глав есть ссылка на страницу атласа, есть карточка «Атлас Альвареса»
+  await p.goto(BASE + 'index.html'); await p.waitForSelector('#go'); await p.click('#go');
+  await p.waitForSelector('.chapter', { timeout: 15000 });
+  const hub = await p.evaluate(() => ({ links: [...document.querySelectorAll('a.atl')].map(a => a.getAttribute('href')).join(','), card: !!document.querySelector('.atlascard a[href="atlas.html"]'),
+    best: (document.querySelector('a.atl[href="atlas.html#c3"]') || {}).textContent || '' }));
+  ok('игра: в порту ссылки на страницы атласа у открытых глав', hub.links === 'atlas.html#c1,atlas.html#c2', hub.links);
+  ok('игра: в порту карточка «Атлас Альвареса»', hub.card);
+  for (const sel of ['#cineTap', '#curtain']) if (await p.isVisible(sel).catch(() => false)) { await p.click(sel).catch(() => {}); await p.waitForTimeout(800); }
+  await p.evaluate(() => document.querySelector('a.atl').scrollIntoView({ block: 'start' })); await p.waitForTimeout(400);
+  await p.screenshot({ path: path.join(OUT, '5-порт-игры.png') });
+  ok('страницы глав и порт: без ошибок на странице', errs.length === 0, errs.slice(0, 3).join(' | '));
   await ctx.close();
 }
 await browser.close();

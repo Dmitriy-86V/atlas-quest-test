@@ -46,6 +46,10 @@ button,select{font:inherit;color:inherit}
 label.f{display:block;font-size:15px;color:var(--ink2);margin:8px 0 4px}
 select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:9px;background:var(--paper);padding:0 10px;font-size:16px}
 .prog{height:10px;background:#e6d7b3;border-radius:6px;overflow:hidden;margin:6px 0}.prog i{display:block;height:100%;background:var(--ok)}
+.pg{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.pg .num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff8ec;display:grid;place-items:center;font-family:'Philosopher',serif;font-weight:700}
+.pg.locked .num{background:#9b8d73}.pg .info{flex:1}.pg .t{font-weight:700;line-height:1.25}.pg .s{font-size:14px;color:var(--ink2)}
+.pg .btn{min-height:44px;padding:6px 14px;font-size:15px}
 #load{color:#f4e8cc;text-align:center;padding:40px 16px}
 @media(max-width:520px){.intro{grid-template-columns:64px minmax(0,1fr)}.intro img{width:64px;height:64px}}
 </style>
@@ -56,6 +60,9 @@ select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:9px
     <div><h1>Атлас Альвареса</h1>
       <p>Картограф оставил атлас с вопросами. Ответь на вопрос — а потом найди этот объект на карте. После каждого вопроса — короткая справка.</p>
       <p class="muted" id="stat"></p><div class="prog"><i id="statbar" style="width:0"></i></div></div></div>
+  <div class="card" style="margin-top:14px"><h2 style="font-size:23px">Страницы по главам</h2>
+    <p class="muted" style="font-size:15px">Земли, по которым ты плаваешь в игре. Страница открывается вместе с главой.</p>
+    <div id="pages"></div></div>
   <div class="modes">
     <div class="card"><h2>Тренировка</h2><p class="muted">10 вопросов. Сначала ответ, потом поиск на карте. Ошибки будут попадаться чаще, пока не запомнятся.</p>
       <label class="f" for="freg">Где</label><select id="freg"></select>
@@ -132,6 +139,16 @@ const REG = {kz:'Казахстан', eu:'Европа', as:'Азия и Рос�
 const regOf = q => q.region === 'Казахстан' ? 'kz' : q.region === 'Европа' ? 'eu'
   : ['Азия','Центральная Азия','Россия','Сибирь и Аляска'].includes(q.region) ? 'as' : q.region === 'Африка' ? 'af'
   : ['Южная Америка','Северная Америка'].includes(q.region) ? 'am' : q.region === '—' ? 'gen' : 'oc';
+
+/* ---------- главы игры ---------- */
+const CHAPS = [['c1','Тортуга и Карибы','Колумб'],['c2','Вокруг Африки','Васко да Гама'],['c3','Вокруг света','Магеллан'],['c4','Южная Америка','Орельяна'],
+  ['c5','Север и Азия','Беринг'],['c6','Австралия и Океания','Кук'],['c7','Ледяной юг','Беллинсгаузен и Лазарев'],['c8','Великий шёлковый путь','Семёнов-Тян-Шанский и Валиханов']];
+function gameSave() { try { return JSON.parse(localStorage.getItem('atlasQuest_v1') || 'null') } catch (e) { return null } }
+// страница открыта, если открыта глава в игре; если игры на этом устройстве нет (атлас открыт по ссылке) — открыто всё
+function pageOpen(k) { const g = gameSave(); if (!g || !g.player) return true; return k === 0 || !!(g.ch && g.ch[CHAPS[k - 1][0]] && g.ch[CHAPS[k - 1][0]].done); }
+let PG = {};
+try { PG = JSON.parse(localStorage.getItem('alvarez-atlas-pages') || '{}') } catch (e) {}
+const savePG = () => { try { localStorage.setItem('alvarez-atlas-pages', JSON.stringify(PG)) } catch (e) {} };
 
 /* ---------- прогресс (в браузере ребёнка) ---------- */
 let PR = {};
@@ -309,6 +326,13 @@ function pickTraining(reg, top) {
   const w = q => { const p = PR[q.id]; return !p ? 2 : p.w > p.c ? 3 : p.c > 2 ? .3 : 1; };
   return shuffle(pool.map(q => ({q, k: Math.random() * w(q)}))).sort((a, b) => b.k - a.k).slice(0, 10).map(o => o.q);
 }
+function pickPage(c) { // свои вопросы главы, при нехватке — общие (наука о Земле, расчёты)
+  const w = q => { const p = PR[q.id]; return !p ? 2 : p.w > p.c ? 3 : p.c > 2 ? .3 : 1; };
+  const rank = a => shuffle(a.map(q => ({q, k: Math.random() * w(q)}))).sort((x, y) => y.k - x.k).map(o => o.q);
+  const own = rank(Q.filter(q => q.ch === c)).slice(0, 10);
+  return shuffle(own.concat(rank(Q.filter(q => !q.ch)).slice(0, 10 - own.length)));
+}
+function startPage(c) { const k = CHAPS.findIndex(x => x[0] === c); start('train', pickPage(c)); G.page = c; $('ttl').textContent = `Глава ${k + 1}: ${CHAPS[k][1]}`; }
 function pickOlymp() {
   const by = l => shuffle(Q.filter(q => q.lvl === l));
   return [...by(1).slice(0, 15), ...by(2).slice(0, 10), ...by(3).slice(0, 5)];
@@ -383,16 +407,17 @@ function finish() {
   const by = {}; for (const l of G.log) { const t = by[l.q.topic] = by[l.q.topic] || {n: 0, ok: 0}; t.n++; if (l.ok) t.ok++; }
   const mins = Math.round((Date.now() - G.t0) / 60000), wrong = G.log.filter(l => !l.ok);
   const maxShown = G.mode === 'olymp' ? G.list.reduce((s, q) => s + q.lvl, 0) : G.max;
-  $('resbox').innerHTML = `<h1>${G.mode === 'olymp' ? 'Олимпиада окончена' : 'Тренировка окончена'}</h1>
+  if (G.page) { const b = PG[G.page]; if (!b || G.pts >= b.best) PG[G.page] = {best: G.pts, max: G.max}; savePG(); }
+  $('resbox').innerHTML = `<h1>${G.mode === 'olymp' ? 'Олимпиада окончена' : G.page ? 'Страница атласа пройдена' : 'Тренировка окончена'}</h1>
     <p><span class="big">${G.pts}</span> <span class="muted">из ${maxShown} баллов · ${G.log.filter(l => l.ok).length} верных из ${G.log.length}${G.mode === 'olymp' ? ' · ' + mins + ' мин' : ''}${G.mode === 'train' ? ' · найдено на карте: ' + G.log.filter(l => l.found).length : ''}</span></p>
     <h3>По темам</h3><div class="rows">${Object.entries(by).map(([k, v]) => `<div class="rw"><span>${esc(TOPICS[k])}</span><span class="bar"><i style="width:${Math.round(v.ok / v.n * 100)}%"></i></span><span>${v.ok} из ${v.n}</span></div>`).join('')}</div>
     <div class="acts"><button class="btn" id="again">Ещё раз</button><button class="btn ghost" id="menu">В меню</button></div>
     ${wrong.length ? `<h3 style="margin-top:18px">Разбор ошибок</h3>` + wrong.map(l => `<div class="mist"><p class="q">${esc(l.q.q)}</p>
       <p class="a">${l.pick == null ? '<span class="w">Нет ответа.</span>' : `<span class="w">Твой ответ: ${L[l.pick]}) ${esc(l.q.opts[l.pick])}.</span>`} <span class="r">Верно: ${L[l.q.a]}) ${esc(l.q.opts[l.q.a])}.</span></p>
       <ul class="a">${l.q.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${MAP.targets[l.q.id] ? `<button class="btn ghost" data-show="${l.q.id}">Показать на карте</button>` : ''}</div>`).join('') : '<p style="margin-top:14px">Ошибок нет — картограф доволен!</p>'}`;
-  const mode = G.mode, reg = G.reg, top = G.top;
-  $('again').onclick = () => mode === 'olymp' ? start('olymp', pickOlymp()) : startTrain(reg, top);
-  $('menu').onclick = home;
+  const mode = G.mode, reg = G.reg, top = G.top, page = G.page;
+  $('again').onclick = () => mode === 'olymp' ? start('olymp', pickOlymp()) : page ? startPage(page) : startTrain(reg, top);
+  $('menu').onclick = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); home(); };
   $('resbox').querySelectorAll('[data-show]').forEach(b => b.onclick = () => showOnMap(b.dataset.show));
   screen('result');
 }
@@ -408,7 +433,17 @@ function home() {
   G = null; aiming = null; hl = null; $('ttl').textContent = 'Атлас Альвареса'; $('score').classList.add('hide'); $('timer').classList.add('hide');
   const seen = Q.filter(q => PR[q.id] && PR[q.id].c > 0).length;
   $('stat').textContent = `Освоено вопросов: ${seen} из ${Q.length}.`; $('statbar').style.width = Math.round(seen / Q.length * 100) + '%';
+  $('pages').innerHTML = CHAPS.map(([c, t, who], k) => { const open = pageOpen(k), own = Q.filter(q => q.ch === c).length, b = PG[c];
+    return `<div class="pg${open ? '' : ' locked'}"><div class="num">${k + 1}</div><div class="info"><div class="t">${esc(t)}</div>
+      <div class="s">${esc(who)} · ${own >= 10 ? 'вопросов: ' + own : own ? 'своих вопросов: ' + own + ', остальные — общие' : 'пока общие вопросы'}${b ? ` · лучший итог: ${b.best} из ${b.max}` : ''}${open ? '' : ' · откроется вместе с главой'}</div></div>
+      ${open ? `<button class="btn" data-page="${c}">${b ? 'Ещё раз' : 'Открыть'}</button>` : ''}</div>`; }).join('');
+  $('pages').querySelectorAll('[data-page]').forEach(b => b.onclick = () => startPage(b.dataset.page));
   avail(); screen('home');
+}
+function route() { // atlas.html#c3 — сразу страница главы (ссылка из игры)
+  const m = /^#(c[1-8])$/.exec(location.hash), k = m ? CHAPS.findIndex(x => x[0] === m[1]) : -1;
+  if (k >= 0 && pageOpen(k)) { if (G) clearInterval(G.timer); startPage(m[1]); return true; }
+  return false;
 }
 function avail() { const r = $('freg').value, t = $('ftop').value, n = Q.filter(q => (!r || regOf(q) === r) && (!t || q.topic === t)).length;
   $('favail').textContent = n ? `Подходит вопросов: ${n}.` : 'Таких вопросов пока нет — выбери другое сочетание.'; $('goTrain').disabled = !n; }
@@ -431,7 +466,7 @@ async function getJSON(url, onp) {
   $('freg').onchange = $('ftop').onchange = avail;
   $('goTrain').onclick = () => startTrain($('freg').value, $('ftop').value);
   $('goOlymp').onclick = () => start('olymp', pickOlymp());
-  home();
+  home(); route(); window.addEventListener('hashchange', () => { if (!route()) home(); });
   window.__atlas = {get G() { return G }, get view() { return view }, MAP, Q, toScr, judge, targetScreen: id => toScr(...MAP.targets[id].lp),
     focus: id => { anim = null; const t = MAP.targets[id], b = t.bb, p = t.k === 'pt' ? .05 : .02; view = fitBox(b[0] - p, b[1] - p, b[2] + p, b[3] + p, .6); clampView(); dirty = true; },
     frame: () => { dirty = true; draw(performance.now()); }, ready: true};

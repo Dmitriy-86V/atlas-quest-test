@@ -12,7 +12,7 @@ for f in sorted(os.listdir(os.path.join(root, 'snd'))):
 p = os.path.join(root, 'index.html'); s = open(p, encoding='utf-8').read()
 s = re.sub(r'/\*FILES\*/.*?/\*/FILES\*/', '/*FILES*/' + json.dumps({'img': img, 'vid': vid, 'snd': snd}, ensure_ascii=False) + '/*/FILES*/', s, flags=re.S)
 open(p, 'w', encoding='utf-8').write(s)
-assets = [f"./img/{n}.{e}" for n, e in img.items()] + [f"./snd/{n}.mp3" for n in snd]
+assets = [f"./img/{n}.{e}" for n, e in img.items()] + [f"./snd/{n}.mp3" for n in snd] + ["./atlas.html", "./atlas/bank.json", "./atlas/map.json"]  # «Атлас Альвареса» — тоже без интернета
 p = os.path.join(root, 'sw.js'); w = open(p, encoding='utf-8').read()
 w = re.sub(r"const ASSETS = \[.*?\];", "const ASSETS = " + json.dumps(assets) + ";", w, flags=re.S)
 m = re.search(r"const VERSION = 'atlas-v(\d+)';", w); w = w.replace(m.group(0), f"const VERSION = 'atlas-v{int(m.group(1))+1}';")
